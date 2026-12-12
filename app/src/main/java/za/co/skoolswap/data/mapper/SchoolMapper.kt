@@ -11,9 +11,9 @@ fun SchoolMappingResponse.toSchoolEntity(): SchoolEntity {
         id = this.id,
         name = this.name,
         provinceId = this.province_id,
-        locationId = null,  // ✅ Add missing field
+        locationId = this.location_id,
         schoolType = this.school_type,
-        logoUrl = null       // ✅ Add missing field
+        logoUrl = this.logo_url
     )
 }
 
@@ -23,9 +23,9 @@ fun SchoolResponse.toSchoolEntity(): SchoolEntity {
         id = this.id,
         name = this.name,
         provinceId = this.province_id,
-        locationId = this.location_id,  // ✅ Add missing field
+        locationId = this.location_id,
         schoolType = this.school_type,
-        logoUrl = this.logo_url          // ✅ Add missing field
+        logoUrl = this.logo_url
     )
 }
 

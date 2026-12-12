@@ -9,6 +9,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import timber.log.Timber
+import za.co.skoolswap.domain.model.forBuyerCatalog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,7 +35,8 @@ class ProductsCacheRepository @Inject constructor(
         categoryId: Int?
     ) {
         try {
-            val json = gson.toJson(items)
+            val buyerItems = items.forBuyerCatalog()
+            val json = gson.toJson(buyerItems)
             val entity = ProductsCacheEntity(
                 cacheKey = cacheKey,
                 itemsJson = json,
@@ -48,7 +50,7 @@ class ProductsCacheRepository @Inject constructor(
 
             _cacheValidMap.value = _cacheValidMap.value + (cacheKey to true)
 
-            Timber.tag(LogTags.REPOSITORY).d("✅ Cached ${items.size} items for key: $cacheKey")
+            Timber.tag(LogTags.REPOSITORY).d("✅ Cached ${buyerItems.size} items for key: $cacheKey")
         } catch (e: Exception) {
             Timber.tag(LogTags.REPOSITORY).e(e, "Failed to cache products")
         }
@@ -102,8 +104,9 @@ class ProductsCacheRepository @Inject constructor(
         return try {
             val type = object : TypeToken<List<Item>>() {}.type
             val items: List<Item> = gson.fromJson(entity.itemsJson, type)
-            Timber.tag(LogTags.REPOSITORY).d("📦 Loaded ${items.size} items from cache: $cacheKey (age: ${ageDays}d)")
-            items
+            val buyerItems = items.forBuyerCatalog()
+            Timber.tag(LogTags.REPOSITORY).d("📦 Loaded ${buyerItems.size} items from cache: $cacheKey (age: ${ageDays}d)")
+            buyerItems
         } catch (e: Exception) {
             Timber.tag(LogTags.REPOSITORY).e(e, "Failed to parse cached products")
             _cacheValidMap.value = _cacheValidMap.value + (cacheKey to false)

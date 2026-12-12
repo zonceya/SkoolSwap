@@ -81,8 +81,8 @@ class HomeFragment : Fragment() {
         private const val PRICE_SLIDER_MIN = 0f
         private const val PRICE_SLIDER_MAX = 1000f
         private const val GRID_SPAN_COUNT = 2
-        private const val TAB_UNIFORM_ID = 6
-        private const val TAB_SPORT_ID = 7
+        private const val TAB_UNIFORM_ID = 1
+        private const val TAB_SPORT_ID = 2
         private const val BANNER_INITIAL_POSITION_DIVIDER = 2
         private const val GENDER_BOYS_ID = 42
         private const val GENDER_GIRLS_ID = 43
@@ -348,12 +348,12 @@ class HomeFragment : Fragment() {
     }
 
     private fun getGender(item: Item): String? {
-        return when (item.genderId) {
-            GENDER_BOYS_ID -> "Boys"
-            GENDER_GIRLS_ID -> "Girls"
-            GENDER_UNISEX_ID -> "Unisex"
-            in GENDER_ODD_ID..GENDER_EVEN_ID ->
-                if (item.genderId?.rem(GENDER_REM_CHECK) == GENDER_REM_RESULT) "Girls" else "Boys"
+        return when (val id = item.genderId) {
+            1 -> "Boys"
+            2 -> "Girls"
+            3 -> "Unisex"
+            in 4..17 -> null
+            in 18..43 -> if (id?.rem(2) == 0) "Boys" else "Girls"
             else -> item.gender?.takeIf { it.isNotBlank() }
         }
     }

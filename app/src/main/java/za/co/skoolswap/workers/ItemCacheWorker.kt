@@ -106,7 +106,6 @@ class ItemCacheWorker(
                     val feed = feedResult.data
                     val allItems = mutableListOf<Item>()
 
-                    // ✅ Explicit type for section
                     feed.sections.forEach { section: Section ->
                         when (section) {
                             is Section.Recommended -> allItems.addAll(section.items)

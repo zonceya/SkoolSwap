@@ -41,7 +41,7 @@ data class ItemEntity(
     val lastCacheTime: Long = System.currentTimeMillis(),
     val imagesJson: String = "[]",
     val coverImage: String? = null,
-    val viewCount: Int = 0 ,
+    val viewCount: Int = 0,
     val syncStatus: String = "ACTIVE", // "UPLOADING", "ACTIVE", "FAILED"
     val syncError: String? = null,     // Error message if failed
     val retryCount: Int = 0,
@@ -59,10 +59,10 @@ fun ItemEntity.getImages(): List<ItemImageEntity> {
         return emptyList()
     }
 
-    try {
+    return try {
         val type = object : TypeToken<List<ImageData>>() {}.type
         val imagesData: List<ImageData> = Gson().fromJson(imagesJson, type)
-        return imagesData.mapIndexed { index, data ->
+        imagesData.mapIndexed { index, data ->
             ItemImageEntity(
                 itemId = id,
                 url = data.url,
@@ -72,7 +72,7 @@ fun ItemEntity.getImages(): List<ItemImageEntity> {
         }
     } catch (e: Exception) {
         e.printStackTrace()
-        return emptyList()
+        emptyList()
     }
 }
 
@@ -81,5 +81,3 @@ fun ItemEntity.setImages(images: List<ItemImageEntity>): String {
     val imagesData = images.map { ImageData(it.url, it.isCover) }
     return Gson().toJson(imagesData)
 }
-
-

@@ -9,5 +9,6 @@ data class SchoolMapping(
     val locationId: Int?,
     val schoolType: String?,
     val mappedAt: String?,
-    val updatedAt: String?
+    val updatedAt: String?,
+    val logoUrl: String? = null
 )

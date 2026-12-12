@@ -10,6 +10,7 @@ import za.co.skoolswap.domain.repository.RankedItemsResult
 import za.co.skoolswap.utils.Result
 import timber.log.Timber
 import za.co.skoolswap.data.remote.models.response.home.PaginationDto
+import za.co.skoolswap.domain.model.forBuyerCatalog
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,7 +51,7 @@ class ProductsRepository @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body?.success == true) {
-                    val items = body.items.map { it.toDomain() }
+                    val items = body.items.map { it.toDomain() }.forBuyerCatalog()
                     val pagination = body.pagination?.let { rankedPagination ->
                         PaginationDto(
                             currentPage = rankedPagination.currentPage,
@@ -113,7 +114,7 @@ class ProductsRepository @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body?.success == true) {
-                    val items = body.items.map { it.toDomain() }
+                    val items = body.items.map { it.toDomain() }.forBuyerCatalog()
                     val pagination = body.pagination?.let { rankedPagination ->
                         PaginationDto(
                             currentPage = rankedPagination.currentPage,
@@ -182,7 +183,7 @@ class ProductsRepository @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body?.success == true) {
-                    val items = body.items.map { it.toDomain() }
+                    val items = body.items.map { it.toDomain() }.forBuyerCatalog()
                     val pagination = body.pagination?.let { rankedPagination ->
                         PaginationDto(
                             currentPage = rankedPagination.currentPage,
@@ -244,7 +245,7 @@ class ProductsRepository @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body?.success == true) {
-                    val items = body.items.map { it.toDomain() }
+                    val items = body.items.map { it.toDomain() }.forBuyerCatalog()
                     val pagination = body.pagination?.let { rankedPagination ->
                         PaginationDto(
                             currentPage = rankedPagination.currentPage,
@@ -306,7 +307,7 @@ class ProductsRepository @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body?.success == true) {
-                    val items = body.items.map { it.toDomain() }
+                    val items = body.items.map { it.toDomain() }.forBuyerCatalog()
                     val pagination = body.pagination?.let { rankedPagination ->
                         PaginationDto(
                             currentPage = rankedPagination.currentPage,
@@ -365,7 +366,7 @@ class ProductsRepository @Inject constructor(
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body?.success == true) {
-                    val items = body.items.map { it.toDomain() }
+                    val items = body.items.map { it.toDomain() }.forBuyerCatalog()
                     Timber.tag(LogTags.REPOSITORY).d("✅ Ranked search returned ${items.size} items")
                     Result.Success(
                         RankedItemsResult(

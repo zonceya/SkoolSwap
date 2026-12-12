@@ -60,7 +60,6 @@ class ProductsSyncWorker(
                 return ListenableWorker.Result.success()
             }
 
-            // ✅ SINGLE RELIABLE CALL - get everything from home feed
             when (val result = homeRepository.getHomeFeed(schoolId)) {
                 is za.co.skoolswap.utils.Result.Success -> {
                     val feed = result.data

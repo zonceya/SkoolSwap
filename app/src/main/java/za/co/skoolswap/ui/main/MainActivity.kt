@@ -48,6 +48,8 @@ import jakarta.inject.Inject
 import timber.log.Timber
 import android.net.Uri
 import android.os.Build
+import android.view.MotionEvent
+import android.view.ViewGroup
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.withTimeoutOrNull
@@ -69,9 +71,6 @@ class MainActivity : AppCompatActivity() {
     private val MIN_REFRESH_INTERVAL_MS = 30_000L
     @Inject
     lateinit var workerManager: WorkerManager
-
-    // ✅ Sticky guard: once we've ever left intro, the intro routing decision is final.
-    // Reflects "has intro already routed", not "am I currently on intro".
     private var introHasRouted = false
 
     companion object {
@@ -146,8 +145,30 @@ class MainActivity : AppCompatActivity() {
         }
         applySystemBarsForDestination()
         refreshToolbarVisibility()
-    }
 
+    }
+    private val overlayBlockedDestinations = setOf(
+        R.id.introFragment, R.id.loginFragment, R.id.signUpFragment,
+        R.id.forgotPasswordFragment, R.id.viewPagerFragment,
+        R.id.schoolOnboardingProvinceFragment, R.id.schoolOnboardingSchoolFragment
+    )
+    private fun setHeaderOverlay(show: Boolean) {
+        val allowed = navController.currentDestination?.id !in overlayBlockedDestinations
+        binding.loadingOverlay.apply {
+            animate().cancel()
+            if (show && allowed) {
+                alpha = 1f
+                visibility = View.VISIBLE
+                isClickable = true
+                isFocusable = true
+            } else {
+                alpha = 0f
+                visibility = View.GONE
+                isClickable = false
+                isFocusable = false
+            }
+        }
+    }
     private fun setupNavigationDrawer() {
         val drawerLayout: DrawerLayout = binding.drawerLayout
         appBarConfiguration = AppBarConfiguration(
@@ -156,11 +177,9 @@ class MainActivity : AppCompatActivity() {
         )
         setupActionBarWithNavController(navController, appBarConfiguration)
     }
-
     private fun setupNavigationHeader() {
         val navView: NavigationView = binding.navView
         val headerView = navView.getHeaderView(0)
-        val loadingOverlay = binding.loadingOverlay
 
         val usernameTextView = headerView.findViewById<TextView>(R.id.usernameTextView)
         val userEmailTextView = headerView.findViewById<TextView>(R.id.userEmailTextView)
@@ -170,7 +189,7 @@ class MainActivity : AppCompatActivity() {
         Timber.tag(LogTags.UI).d("userEmailTextView: ${userEmailTextView != null}")
         Timber.tag(LogTags.UI).d("profileImageView: ${profileImageView != null}")
 
-        loadingOverlay.visibility = View.VISIBLE
+        setHeaderOverlay(false)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -180,7 +199,7 @@ class MainActivity : AppCompatActivity() {
                     when (userState) {
                         is UserState.Loading -> {
                             Timber.tag(LogTags.UI).d("State: LOADING")
-                            loadingOverlay.visibility = View.VISIBLE
+                            setHeaderOverlay(false)
                             usernameTextView.text = "Loading..."
                             userEmailTextView.text = ""
                             profileImageView.setImageResource(R.drawable.ic_user)
@@ -188,7 +207,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         is UserState.Success -> {
                             Timber.tag(LogTags.UI).d("State: SUCCESS")
-                            loadingOverlay.visibility = View.GONE
+                            setHeaderOverlay(false)
                             usernameTextView.text = userState.name ?: AppConstants.DEFAULT_USER_NAME
                             userEmailTextView.text = userState.email ?: "Sign in to continue"
 
@@ -215,7 +234,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         is UserState.Error -> {
                             Timber.tag(LogTags.UI).e("State: ERROR - ${userState.message}")
-                            loadingOverlay.visibility = View.GONE
+                            setHeaderOverlay(false)
                             usernameTextView.text = "Error"
                             userEmailTextView.text = userState.message
                             profileImageView.setImageResource(R.drawable.ic_user)
@@ -270,6 +289,7 @@ class MainActivity : AppCompatActivity() {
         navView.setNavigationItemSelectedListener { menuItem ->
             when (menuItem.itemId) {
                 R.id.nav_logout -> {
+                    binding.drawerLayout.closeDrawer(GravityCompat.START)
                     showLogoutConfirmationDialog()
                     true
                 }
@@ -298,10 +318,15 @@ class MainActivity : AppCompatActivity() {
             if (destination.id != R.id.introFragment) {
                 introHasRouted = true
             }
+            if (destination.id in overlayBlockedDestinations) {
+                setHeaderOverlay(false)
+            }
 
             when (destination.id) {
                 R.id.schoolOnboardingProvinceFragment,
-                R.id.schoolOnboardingSchoolFragment,
+                R.id.schoolOnboardingSchoolFragment -> {
+                    setHeaderOverlay(false)
+                        }
                 R.id.viewPagerFragment,
                 R.id.introFragment,
                 R.id.itemDetailFragment -> {
@@ -314,6 +339,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 R.id.loginFragment -> {
                     supportActionBar?.hide()
+                    setHeaderOverlay(false)
                     binding.appBarMain.fab.visibility = View.GONE
                     binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
                     window.statusBarColor = android.graphics.Color.BLACK
@@ -408,7 +434,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun performLogout() {
-        binding.drawerLayout.closeDrawer(GravityCompat.START)
+        binding.drawerLayout.closeDrawers()
 
         lifecycleScope.launch {
             try {
@@ -427,15 +453,35 @@ class MainActivity : AppCompatActivity() {
                     navController.navigate(R.id.loginFragment)
                 }
 
+                setHeaderOverlay(false)
+
                 Snackbar.make(binding.root, "Logged out successfully", Snackbar.LENGTH_SHORT).show()
 
             } catch (e: Exception) {
                 Timber.tag(LogTags.UI).e(e, "Logout failed")
-                Snackbar.make(binding.root, "Logout failed. Please try again.", Snackbar.LENGTH_LONG).show()
+                 Snackbar.make(binding.root, "Logout failed. Please try again.", Snackbar.LENGTH_LONG).show()
             }
         }
     }
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_DOWN) {
+            val hits = mutableListOf<View>()
+            collectViewsAt(window.decorView, ev.rawX.toInt(), ev.rawY.toInt(), hits)
+            hits.forEach {
+                val name = try { resources.getResourceEntryName(it.id) } catch (e: Exception) { "no-id" }
+                Timber.d("TOUCH_PROBE ${it.javaClass.simpleName} id=$name clickable=${it.isClickable} elev=${it.elevation} vis=${it.visibility}")
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
 
+    private fun collectViewsAt(v: View, x: Int, y: Int, out: MutableList<View>) {
+        if (v.visibility != View.VISIBLE) return
+        val loc = IntArray(2); v.getLocationOnScreen(loc)
+        if (x !in loc[0] until loc[0] + v.width || y !in loc[1] until loc[1] + v.height) return
+        out.add(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) collectViewsAt(v.getChildAt(i), x, y, out)
+    }
     private fun observeAuthState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -553,17 +599,17 @@ class MainActivity : AppCompatActivity() {
     // ============================================================================
     private fun observeNavigation() {
         viewModel.forceNavigation.observe(this) { destination ->
+            // ✅ FIX 1: Ignore nulls immediately to stop the infinite loop
+            if (destination == null) return@observe
+
             val currentDest = navController.currentDestination?.id
 
-            // Old transient guard — kept for backward safety, but now backed up
-            // by the sticky `introHasRouted` flag below.
+            // Old transient guard
             if (currentDest == R.id.introFragment) {
                 return@observe
             }
 
-            // ✅ Sticky guard: if intro has already routed (we've ever left it),
-            // a late forceNavigation from a slow network call must be ignored.
-            // This prevents the exact race that caused the crash.
+            // Sticky guard
             if (introHasRouted) {
                 Timber.tag(LogTags.UI).d(
                     "⏭️ Ignoring forceNavigation($destination) — intro already routed"
@@ -572,10 +618,9 @@ class MainActivity : AppCompatActivity() {
                 return@observe
             }
 
-            destination?.let {
-                navigateToDestination(it)
-                viewModel.clearForceNavigation()
-            }
+            // Handle actual navigation
+            navigateToDestination(destination)
+            viewModel.clearForceNavigation()
         }
     }
 
@@ -685,6 +730,12 @@ class MainActivity : AppCompatActivity() {
             R.id.loginFragment -> {
                 supportActionBar?.hide()
                 binding.appBarMain.fab.visibility = View.GONE
+                binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
+                // Safety: kill any residual translation
+                binding.drawerLayout.getChildAt(0)?.translationX = 0f
+                window.statusBarColor = android.graphics.Color.BLACK
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = 0
             }
             else -> {
                 supportActionBar?.show()
@@ -696,6 +747,30 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         Timber.tag(LogTags.UI).d("🔄 onResume called")
+
+        if (binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+            binding.drawerLayout.closeDrawers()
+        }
+
+        val currentId = navController.currentDestination?.id
+        val isAuthScreen = currentId == R.id.loginFragment ||
+                currentId == R.id.signUpFragment ||
+                currentId == R.id.forgotPasswordFragment ||
+                currentId == R.id.introFragment ||
+                currentId == R.id.viewPagerFragment ||
+                currentId == R.id.schoolOnboardingProvinceFragment ||
+                currentId == R.id.schoolOnboardingSchoolFragment
+
+        if (isAuthScreen) {
+            setHeaderOverlay(false)
+            binding.loadingOverlay.apply {
+                animate().cancel()
+                alpha = 0f
+                visibility = View.GONE
+                isClickable = false
+                isFocusable = false
+            }
+        }
 
         if (viewModel.suppressNextResumeRefresh) {
             viewModel.suppressNextResumeRefresh = false

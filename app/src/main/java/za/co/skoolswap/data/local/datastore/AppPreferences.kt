@@ -290,4 +290,7 @@ class AppPreferences @Inject constructor(
     }
 
     suspend fun clearPreferences() { context.dataStore.edit { it.clear() } }
+    suspend fun clearSchoolMappingId() {
+        context.dataStore.edit { it.remove(SCHOOL_MAPPING_ID) }
+    }
 }

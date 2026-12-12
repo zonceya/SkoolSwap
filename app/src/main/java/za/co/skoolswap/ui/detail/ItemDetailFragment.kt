@@ -29,6 +29,7 @@ import za.co.skoolswap.utils.extensions.formatViewCount
 import za.co.skoolswap.utils.ColorUtils
 import za.co.skoolswap.workers.WorkerManager
 import jakarta.inject.Inject
+import za.co.skoolswap.domain.model.hasUsableBuyerImage
 
 // Private constants
 private const val NAVIGATION_ITEM_ID = "itemId"
@@ -185,6 +186,20 @@ class ItemDetailFragment : Fragment() {
                     is ItemDetailState.Success -> {
                         Timber.tag(LogTags.UI).d("State: Success! Item: ${state.item.name}, ID: ${state.item.id}")
                         showLoading(false)
+
+                        if (!state.item.hasUsableBuyerImage()) {
+                            Timber.tag(LogTags.UI).w(
+                                "Item ${state.item.id} has no usable buyer image — showing unavailable state"
+                            )
+                            binding.scrollView.visibility = View.GONE
+                            binding.similarShimmer.visibility = View.GONE
+                            binding.errorLayout.visibility = View.VISIBLE
+                            binding.errorMessage.text = "This listing is unavailable"
+                            binding.retryButton.text = "Back"
+                            binding.retryButton.setOnClickListener { findNavController().popBackStack() }
+                            return@collect
+                        }
+
                         bindItem(state.item)
                     }
                     is ItemDetailState.Error -> {
@@ -419,7 +434,7 @@ class ItemDetailFragment : Fragment() {
             binding.productDescription.visibility = View.GONE
         }
 
-        if (item.status == "sold" || item.quantity <= 0) {
+        if (item.status?.toString()?.equals("sold", ignoreCase = true) == true)  {
             binding.soldBadge.visibility = View.VISIBLE
         } else {
             binding.soldBadge.visibility = View.GONE
@@ -429,7 +444,9 @@ class ItemDetailFragment : Fragment() {
     }
 
     private fun setupImageSlider(item: Item) {
-        val imageUrls = item.resolveAllImageUrls()
+        val imageUrls = item.images
+            .map { it.url }
+            .filter { it.startsWith("http", ignoreCase = true) }
 
         if (imageUrls.isEmpty()) {
             binding.imageSlider.visibility = View.GONE
@@ -437,11 +454,9 @@ class ItemDetailFragment : Fragment() {
         }
 
         binding.imageSlider.visibility = View.VISIBLE
-        // ✅ Now ImageSliderAdapter is resolved with import
         binding.imageSlider.adapter = ImageSliderAdapter(imageUrls)
         binding.imageSlider.post { binding.imageSlider.setCurrentItem(0, false) }
     }
-
     private fun shareItem() {
         val currentState = viewModel.itemState.value
         if (currentState is ItemDetailState.Success) {
@@ -486,7 +501,6 @@ class ItemDetailFragment : Fragment() {
                 return
             }
 
-            // ✅ Fixed: Use constructor directly
             val bottomSheet = ContactOptionsBottomSheet(item, sellerMobile)
             bottomSheet.show(parentFragmentManager, "contact_options")
         }

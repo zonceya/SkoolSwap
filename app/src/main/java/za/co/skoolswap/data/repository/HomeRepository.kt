@@ -29,6 +29,8 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import timber.log.Timber
+import za.co.skoolswap.domain.model.forBuyerCatalog
+import za.co.skoolswap.domain.model.homefeed.Section
 
 @Singleton
 class HomeRepository @Inject constructor(
@@ -74,9 +76,19 @@ class HomeRepository @Inject constructor(
                 Timber.tag(LogTags.REPOSITORY).d("   sections count: ${response.sections?.size ?: 0}")
 
                 if (response.success) {
-                    val feed = response.toDomain()
+                    val feed = response.toDomain().forBuyerCatalog()
                     Timber.tag(LogTags.REPOSITORY).d("   Domain sections: ${feed.sections.size}")
-
+// ── DIAG (temporary) ──
+                    Timber.d("DIAG ============================================")
+                    feed.sections.forEach { section ->
+                        when (section) {
+                            is Section.Recommended -> Timber.d("DIAG Rec: ${section.items.size} items, first images=${section.items.firstOrNull()?.images?.size ?: 0}, cover=${section.items.firstOrNull()?.coverImage?.take(40)}")
+                            is Section.Trending -> Timber.d("DIAG Trend: ${section.items.size} items, first images=${section.items.firstOrNull()?.images?.size ?: 0}, cover=${section.items.firstOrNull()?.coverImage?.take(40)}")
+                            is Section.Recent -> Timber.d("DIAG Recent: ${section.items.size} items, first images=${section.items.firstOrNull()?.images?.size ?: 0}, cover=${section.items.firstOrNull()?.coverImage?.take(40)}")
+                            is Section.Essentials -> Timber.d("DIAG Essentials: uniforms=${section.sections.uniforms.size}, firstCover=${section.sections.uniforms.firstOrNull()?.coverImage?.take(40)}")
+                        }
+                    }
+                    Timber.d("DIAG ============================================")
                     saveHomeFeedToCache(feed)
                     feed.saveItemsToCache(itemDao, itemImageDao)
                     _homeFeed.value = feed
@@ -99,7 +111,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load uniforms",
             onSuccess = { response ->
                 if (response.success) {
-                    Result.Success(response.toDomain())
+                    Result.Success(response.toDomain().forBuyerCatalog())
                 } else {
                     Result.Error(Exception(response.message ?: "Unknown error"))
                 }
@@ -113,7 +125,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load sport items",
             onSuccess = { response ->
                 if (response.success) {
-                    Result.Success(response.toDomain())
+                    Result.Success(response.toDomain().forBuyerCatalog())
                 } else {
                     Result.Error(Exception(response.message ?: "Unknown error"))
                 }
@@ -127,13 +139,28 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load recent items",
             onSuccess = { response ->
                 if (response.success) {
-                    Result.Success(response.toDomain())
+                    Result.Success(response.toDomain().forBuyerCatalog())
                 } else {
                     Result.Error(Exception(response.message ?: "Unknown error"))
                 }
             }
         )
     }
+    fun RecentFeed.forBuyerCatalog(): RecentFeed = copy(
+        items = items?.forBuyerCatalog()
+    )
+
+    fun UniformFeed.forBuyerCatalog(): UniformFeed = copy(
+        sections = sections.map { section ->
+            section.copy(items = section.items.forBuyerCatalog())
+        }
+    )
+
+    fun SportFeed.forBuyerCatalog(): SportFeed = copy(
+        sections = sections.map { section ->
+            section.copy(items = section.items.forBuyerCatalog())
+        }
+    )
 
     // ================================================================
     // 🔥 NEW RANKED ENDPOINTS
@@ -165,7 +192,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to search items",
             onSuccess = { response ->
                 if (response.success) {
-                    val items = response.items.map { it.toDomain() }
+                    val items = response.items.map { it.toDomain() }.forBuyerCatalog()
                     Result.Success(
                         RankedItemsResult(
                             items = items,
@@ -205,7 +232,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load uniforms",
             onSuccess = { response ->
                 if (response.success) {
-                    val items = response.items.map { it.toDomain() }
+                    val items = response.items.map { it.toDomain() }.forBuyerCatalog()
                     Result.Success(
                         RankedItemsResult(
                             items = items,
@@ -245,7 +272,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load sport items",
             onSuccess = { response ->
                 if (response.success) {
-                    val items = response.items.map { it.toDomain() }
+                    val items = response.items.map { it.toDomain() }.forBuyerCatalog()
                     Result.Success(
                         RankedItemsResult(
                             items = items,
@@ -283,7 +310,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load recent items",
             onSuccess = { response ->
                 if (response.success) {
-                    val items = response.items.map { it.toDomain() }
+                    val items = response.items.map { it.toDomain() }.forBuyerCatalog()
                     Result.Success(
                         RankedItemsResult(
                             items = items,
@@ -323,7 +350,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load recommended items",
             onSuccess = { response ->
                 if (response.success) {
-                    val items = response.items.map { it.toDomain() }
+                    val items = response.items.map { it.toDomain() }.forBuyerCatalog()
                     Result.Success(
                         RankedItemsResult(
                             items = items,
@@ -361,7 +388,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load trending items",
             onSuccess = { response ->
                 if (response.success) {
-                    val items = response.items.map { it.toDomain() }
+                    val items = response.items.map { it.toDomain() }.forBuyerCatalog()
                     Result.Success(
                         RankedItemsResult(
                             items = items,
@@ -401,7 +428,7 @@ class HomeRepository @Inject constructor(
             errorMessage = "Failed to load essentials",
             onSuccess = { response ->
                 if (response.success) {
-                    val items = response.items.map { it.toDomain() }
+                    val items = response.items.map { it.toDomain() }.forBuyerCatalog()
                     Result.Success(
                         RankedItemsResult(
                             items = items,
@@ -453,7 +480,7 @@ class HomeRepository @Inject constructor(
                 Timber.tag(LogTags.REPOSITORY).d("   Cached at: ${java.util.Date(cached.cachedAt)}")
                 Timber.tag(LogTags.REPOSITORY).d("   JSON length: ${cached.sectionsJson.length}")
 
-                val feed = cached.toDomain()
+                val feed = cached.toDomain().forBuyerCatalog()
                 Timber.tag(LogTags.REPOSITORY).d("   Sections count after parsing: ${feed.sections.size}")
 
                 _homeFeed.value = feed
@@ -517,4 +544,20 @@ class HomeRepository @Inject constructor(
 
         return Result.Error(Exception(message))
     }
+
 }
+
+fun HomeFeed.forBuyerCatalog(): HomeFeed = copy(
+    sections = sections.map { section ->
+        when (section) {
+            is Section.Recommended -> section.copy(items = section.items.forBuyerCatalog())
+            is Section.Trending -> section.copy(items = section.items.forBuyerCatalog())
+            is Section.Recent -> section.copy(items = section.items.forBuyerCatalog())
+            is Section.Essentials -> section.copy(sections = section.sections.copy(
+                uniforms = section.sections.uniforms.forBuyerCatalog(),
+                sports = section.sections.sports.forBuyerCatalog(),
+                accessories = section.sections.accessories.forBuyerCatalog()
+            ))
+        }
+    }
+)

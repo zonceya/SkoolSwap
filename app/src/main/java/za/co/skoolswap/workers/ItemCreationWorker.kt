@@ -11,6 +11,8 @@ import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import za.co.skoolswap.common.constants.AppConstants
+import za.co.skoolswap.domain.model.Item
 import java.util.concurrent.TimeUnit
 
 class ItemCreationWorker(
@@ -38,11 +40,22 @@ class ItemCreationWorker(
         }
         Timber.tag(TAG).d("📦 Item ID from input: $itemId")
 
+        // Give up after MAX_ATTEMPTS so a permanently broken item doesn't retry forever
+        if (runAttemptCount >= MAX_ATTEMPTS) {
+            Timber.tag(TAG).e("❌ Giving up after $runAttemptCount attempts")
+            updateItemStatus(itemId, "FAILED", "Upload failed after $MAX_ATTEMPTS attempts")
+            return ListenableWorker.Result.failure()
+        }
+
+        // Remembers the server id between retries so a retry never creates a second item
+        val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val knownServerId = prefs.getString(itemId, null)
+
         // ✅ Get image URIs from input data
         val imageUriStrings = inputData.getStringArray(KEY_IMAGE_URIS)
         Timber.tag(TAG).d("📸 Image URI strings from input: ${imageUriStrings?.size ?: 0}")
 
-        val imageUris = imageUriStrings?.mapNotNull {
+        val inputImageUris = imageUriStrings?.mapNotNull {
             try {
                 val uri = Uri.parse(it)
                 Timber.tag(TAG).d("   Parsed URI: $uri")
@@ -52,6 +65,17 @@ class ItemCreationWorker(
                 null
             }
         } ?: emptyList()
+
+        // A manual retry passes no URIs: fall back to the local (non-http) images saved with the item
+        val imageUris: List<Uri> = if (inputImageUris.isNotEmpty()) inputImageUris else {
+            try {
+                itemImageDao.getImagesForItem(itemId)
+                    .map { Uri.parse(it.url) }
+                    .filter { it.scheme != "http" && it.scheme != "https" }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
 
         Timber.tag(TAG).d("📸 Valid image URIs count: ${imageUris.size}")
         if (imageUris.isNotEmpty()) {
@@ -94,112 +118,149 @@ class ItemCreationWorker(
             Timber.tag(TAG).d("   SyncStatus: ${localItem.syncStatus}")
             Timber.tag(TAG).d("   RetryCount: ${localItem.retryCount}")
 
-            // 2. Create item on server (without images)
-            Timber.tag(TAG).d("🔄 Step 2: Creating item on server...")
-            Timber.tag(TAG).d("   Request parameters:")
-            Timber.tag(TAG).d("   name: ${localItem.name}")
-            Timber.tag(TAG).d("   description: ${localItem.description}")
-            Timber.tag(TAG).d("   mainCategoryId: ${localItem.mainCategoryId ?: 0}")
-            Timber.tag(TAG).d("   subCategoryId: ${localItem.subCategoryId ?: 0}")
-            Timber.tag(TAG).d("   brandId: ${localItem.brandId}")
-            Timber.tag(TAG).d("   price: ${localItem.price}")
-            Timber.tag(TAG).d("   quantity: ${localItem.quantity}")
-            Timber.tag(TAG).d("   conditionId: ${localItem.itemConditionId}")
-            Timber.tag(TAG).d("   provinceId: ${localItem.provinceId}")
-            Timber.tag(TAG).d("   locationId: ${localItem.locationId}")
-            Timber.tag(TAG).d("   genderId: ${localItem.genderId}")
-            Timber.tag(TAG).d("   schoolId: ${localItem.schoolId}")
-            Timber.tag(TAG).d("   sizeId: ${localItem.sizeId}")
-            Timber.tag(TAG).d("   colorId: ${localItem.colorId}")
+            // 2. Create the item on the server, or reuse it if an earlier attempt already did
+            val resumedItem: Item? = if (knownServerId != null) {
+                Timber.tag(TAG).d("♻️ Resuming: server item already exists ($knownServerId), skipping create")
+                itemRepository.getItemWithRefresh(knownServerId).getOrNull()
+                    ?: return ListenableWorker.Result.retry()
+            } else null
 
-            val createStartTime = System.currentTimeMillis()
-            val createResult = itemRepository.createItemSimple(
-                name = localItem.name,
-                description = localItem.description,
-                mainCategoryId = localItem.mainCategoryId ?: 0,
-                subCategoryId = localItem.subCategoryId ?: 0,
-                brandId = localItem.brandId,
-                price = localItem.price,
-                quantity = localItem.quantity,
-                itemConditionId = localItem.itemConditionId,
-                provinceId = localItem.provinceId,
-                locationId = localItem.locationId,
-                genderId = localItem.genderId,
-                schoolId = localItem.schoolId,
-                sizeId = localItem.sizeId,
-                colorId = localItem.colorId,
-                tagIds = null
-            )
-            val createDuration = System.currentTimeMillis() - createStartTime
-            Timber.tag(TAG).d("   API call completed in ${createDuration}ms")
+            val serverItem: Item = resumedItem ?: run {
+                // 2. Create item on server (without images)
+                Timber.tag(TAG).d("🔄 Step 2: Creating item on server...")
+                Timber.tag(TAG).d("   Request parameters:")
+                Timber.tag(TAG).d("   name: ${localItem.name}")
+                Timber.tag(TAG).d("   description: ${localItem.description}")
+                Timber.tag(TAG).d("   mainCategoryId: ${localItem.mainCategoryId ?: 0}")
+                Timber.tag(TAG).d("   subCategoryId: ${localItem.subCategoryId ?: 0}")
+                Timber.tag(TAG).d("   brandId: ${localItem.brandId}")
+                Timber.tag(TAG).d("   price: ${localItem.price}")
+                Timber.tag(TAG).d("   quantity: ${localItem.quantity}")
+                Timber.tag(TAG).d("   conditionId: ${localItem.itemConditionId}")
+                Timber.tag(TAG).d("   provinceId: ${localItem.provinceId}")
+                Timber.tag(TAG).d("   locationId: ${localItem.locationId}")
+                Timber.tag(TAG).d("   genderId: ${localItem.genderId}")
+                Timber.tag(TAG).d("   schoolId: ${localItem.schoolId}")
+                Timber.tag(TAG).d("   sizeId: ${localItem.sizeId}")
+                Timber.tag(TAG).d("   colorId: ${localItem.colorId}")
 
-            if (createResult.isFailure) {
-                val error = createResult.exceptionOrNull()?.message ?: "Unknown error"
-                Timber.tag(TAG).e("❌ API creation failed after ${createDuration}ms")
-                Timber.tag(TAG).d("   Error: $error")
-                updateItemStatus(itemId, "FAILED", error)
-                return ListenableWorker.Result.retry()
+                val createStartTime = System.currentTimeMillis()
+                val createResult = itemRepository.createItemSimple(
+                    name = localItem.name,
+                    description = localItem.description,
+                    mainCategoryId = localItem.mainCategoryId ?: 0,
+                    subCategoryId = localItem.subCategoryId ?: 0,
+                    brandId = localItem.brandId,
+                    price = localItem.price,
+                    quantity = localItem.quantity,
+                    itemConditionId = localItem.itemConditionId,
+                    provinceId = localItem.provinceId,
+                    locationId = localItem.locationId,
+                    genderId = localItem.genderId,
+                    schoolId = localItem.schoolId,
+                    sizeId = localItem.sizeId,
+                    colorId = localItem.colorId,
+                    tagIds = null
+                )
+                val createDuration = System.currentTimeMillis() - createStartTime
+                Timber.tag(TAG).d("   API call completed in ${createDuration}ms")
+
+                if (createResult.isFailure) {
+                    val error = createResult.exceptionOrNull()?.message ?: "Unknown error"
+                    Timber.tag(TAG).e("❌ API creation failed after ${createDuration}ms")
+                    Timber.tag(TAG).d("   Error: $error")
+                    updateItemStatus(itemId, "FAILED", error)
+                    return ListenableWorker.Result.retry()
+                }
+
+                val created = createResult.getOrNull()!!
+                // Remember the server id: a retry must reuse this item, not create another
+                prefs.edit().putString(itemId, created.id).apply()
+                Timber.tag(TAG).d("✅ Item created on server successfully!")
+                Timber.tag(TAG).d("   Server ID: ${created.id}")
+                Timber.tag(TAG).d("   Server Name: ${created.name}")
+                Timber.tag(TAG).d("   Server Price: ${created.price}")
+                Timber.tag(TAG).d("   Server Status: ${created.status}")
+                Timber.tag(TAG).d("   Server ShopId: ${created.shopId}")
+                Timber.tag(TAG).d("   Server CreatedAt: ${created.createdAt}")
+                Timber.tag(TAG).d("   Server UpdatedAt: ${created.updatedAt}")
+                created
             }
 
-            val serverItem = createResult.getOrNull()!!
-            Timber.tag(TAG).d("✅ Item created on server successfully!")
-            Timber.tag(TAG).d("   Server ID: ${serverItem.id}")
-            Timber.tag(TAG).d("   Server Name: ${serverItem.name}")
-            Timber.tag(TAG).d("   Server Price: ${serverItem.price}")
-            Timber.tag(TAG).d("   Server Status: ${serverItem.status}")
-            Timber.tag(TAG).d("   Server ShopId: ${serverItem.shopId}")
-            Timber.tag(TAG).d("   Server CreatedAt: ${serverItem.createdAt}")
-            Timber.tag(TAG).d("   Server UpdatedAt: ${serverItem.updatedAt}")
 
-            // 3. ✅ UPLOAD IMAGES DIRECTLY USING addItemImages
-            if (imageUris.isNotEmpty()) {
+            // ── 3. UPLOAD IMAGES — FAIL LOUDLY so WorkManager retries
+            // On a resumed attempt the previous upload may have succeeded but its response was lost
+            val alreadyUploaded = resumedItem != null &&
+                    imageUris.isNotEmpty() &&
+                    resumedItem.images.count { it.url.startsWith("http", ignoreCase = true) } >= imageUris.size
+            if (alreadyUploaded) {
+                Timber.tag(TAG).d("📤 Step 3: server already has the images, skipping upload")
+            } else if (imageUris.isNotEmpty()) {
                 Timber.tag(TAG).d("📤 Step 3: Uploading ${imageUris.size} images directly to item...")
                 val uploadStartTime = System.currentTimeMillis()
 
-                try {
-                    val imageResult = itemRepository.addItemImages(
+                // ── Fully qualified kotlin.Result to avoid clashing with
+                //    ListenableWorker.Result inside this method's scope.
+                val imageResult: kotlin.Result<List<za.co.skoolswap.domain.model.ItemImage>> = try {
+                    itemRepository.addItemImages(
                         context = applicationContext,
                         itemId = serverItem.id,  // ← Use server item ID
                         imageUris = imageUris
                     )
-
-                    val uploadDuration = System.currentTimeMillis() - uploadStartTime
-                    Timber.tag(TAG).d("   Upload completed in ${uploadDuration}ms")
-
-                    if (imageResult.isSuccess) {
-                        val images = imageResult.getOrNull() ?: emptyList()
-                        Timber.tag(TAG).d("✅ Uploaded ${images.size} images successfully!")
-                        images.forEachIndexed { index, image ->
-                            Timber.tag(TAG).d("   Image[$index]: ${image.url}")
-                        }
-                    } else {
-                        val error = imageResult.exceptionOrNull()?.message ?: "Unknown error"
-                        Timber.tag(TAG).w("⚠️ Image upload failed: $error")
-                        Timber.tag(TAG).d("   This is a warning - item was created but images may not be visible")
-                    }
                 } catch (e: Exception) {
                     Timber.tag(TAG).e(e, "❌ Image upload exception")
-                    Timber.tag(TAG).d("   Item was created, images can be added later")
-                    // Don't fail - item was created successfully
+                    kotlin.Result.failure(e)
+                }
+
+                val uploadDuration = System.currentTimeMillis() - uploadStartTime
+                Timber.tag(TAG).d("   Upload completed in ${uploadDuration}ms")
+
+                val uploadedImages = imageResult.getOrNull()
+                val uploadSucceeded = imageResult.isSuccess && !uploadedImages.isNullOrEmpty()
+
+                if (uploadSucceeded) {
+                    Timber.tag(TAG).d("✅ Uploaded ${uploadedImages!!.size} images successfully!")
+                    uploadedImages.forEachIndexed { index, image ->
+                        Timber.tag(TAG).d("   Image[$index]: ${image.url}")
+                    }
+
+                    // ✅ NEW: refresh from server so saveToDatabaseWithImages() writes
+                    //    HTTPS image URLs to Room under the SERVER item id
+                    try {
+                        itemRepository.getItemWithRefresh(serverItem.id)
+                        Timber.tag(TAG).d("✅ Persisted server image URLs for item ${serverItem.id}")
+                    } catch (e: Exception) {
+                        Timber.tag(TAG).w(e, "⚠️ getItemWithRefresh failed (non-fatal)")
+                    }
+                } else {
+                    val error = imageResult.exceptionOrNull()?.message
+                        ?: "Upload returned no images"
+                    Timber.tag(TAG).e("❌ Image upload failed: $error")
+                    updateItemStatus(itemId, "IMAGES_FAILED", error)
+                    return ListenableWorker.Result.retry()
                 }
             } else {
                 Timber.tag(TAG).d("📤 Step 3: No images to upload, skipping")
             }
-
             // 4. Update local item with server data
+            // 4. Update local item — re-read from Room to preserve fresh image URLs
             Timber.tag(TAG).d("🔄 Step 4: Updating local item with server data...")
-            val updatedEntity = localItem.copy(
-                id = serverItem.id,
+
+
+            val freshFromRoom = itemDao.getItemById(serverItem.id)
+                ?: localItem.copy(id = serverItem.id)   // fallback if refresh didn't save
+
+            val updatedEntity = freshFromRoom.copy(
                 shopId = serverItem.shopId,
-                syncStatus = "ACTIVE",
+                syncStatus = AppConstants.SyncStatus.SYNCED,   // use the constant
                 syncError = null,
                 retryCount = 0,
                 lastSyncAttempt = System.currentTimeMillis(),
                 price = serverItem.price,
                 quantity = serverItem.quantity,
-                status = serverItem.status as String,
+                status = serverItem.status?.toString() ?: freshFromRoom.status,
                 createdAt = serverItem.createdAt,
-                updatedAt = serverItem.updatedAt
+                updatedAt = serverItem.updatedAt ?: freshFromRoom.updatedAt
             )
             itemDao.insertItem(updatedEntity)
             Timber.tag(TAG).d("✅ Local item updated:")
@@ -217,6 +278,8 @@ class ItemCreationWorker(
             } else {
                 Timber.tag(TAG).d("🔄 Step 5: No placeholder to delete (IDs match)")
             }
+
+            prefs.edit().remove(itemId).apply()
 
             Timber.tag(TAG).d("✅ Item creation completed: ${serverItem.id}")
             Timber.tag(TAG).d("🏁 ItemCreationWorker.doWork() SUCCESS")
@@ -291,6 +354,8 @@ class ItemCreationWorker(
 
     companion object {
         private const val TAG = "ItemCreationWorker"
+        private const val PREFS_NAME = "item_creation_state"
+        private const val MAX_ATTEMPTS = 6
         const val KEY_ITEM_ID = "item_id"
         const val KEY_IMAGE_URIS = "image_uris"
 

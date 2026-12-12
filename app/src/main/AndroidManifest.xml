@@ -36,7 +36,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- ✅ KEEP THIS - DISABLE WorkManager auto-init -->
         <provider
             android:name="androidx.startup.InitializationProvider"
             android:authorities="${applicationId}.androidx-startup"

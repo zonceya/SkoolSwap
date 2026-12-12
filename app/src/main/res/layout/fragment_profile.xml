@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:clipToPadding="false"
     android:fillViewport="true"
     android:background="?android:attr/colorBackground">
 
@@ -283,6 +284,8 @@
                 android:layout_marginEnd="8dp"
                 android:background="?attr/colorSurface"
                 android:elevation="4dp"
+                android:nestedScrollingEnabled="true"
+                android:minHeight="48dp"
                 android:maxHeight="200dp"
                 android:visibility="gone" />
 

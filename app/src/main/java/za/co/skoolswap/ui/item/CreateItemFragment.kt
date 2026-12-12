@@ -37,9 +37,12 @@ import za.co.skoolswap.utils.DialogHelper
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
+import za.co.skoolswap.utils.PendingImageStore
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -132,15 +135,19 @@ class CreateItemFragment : Fragment() {
         }
         lifecycleScope.launch {
             var imagesAdded = 0
-            uris.forEach { uri ->
-                if (viewModel.images.value.size < MAX_IMAGES) {
-                    Timber.tag(LogTags.UI).d("Adding image from gallery: $uri")
-                    viewModel.addImage(uri)
+            for (uri in uris) {
+                if (viewModel.images.value.size >= MAX_IMAGES) break
+                val copied = withContext(Dispatchers.IO) {
+                    PendingImageStore.copyToPrivate(requireContext(), uri)
+                }
+                if (copied != null) {
+                    viewModel.addImage(copied)
                     imagesAdded++
+                } else {
+                    Toast.makeText(requireContext(), getString(R.string.create_item_photo_failed), Toast.LENGTH_SHORT).show()
                 }
             }
             if (imagesAdded > 0) {
-                Timber.tag(LogTags.UI).d("✅ Added $imagesAdded image(s) from gallery")
                 Toast.makeText(requireContext(), "$imagesAdded image(s) added", Toast.LENGTH_SHORT).show()
             }
         }
@@ -942,43 +949,8 @@ class CreateItemFragment : Fragment() {
             .show()
     }
 
-    private fun saveBitmapToFile(bitmap: android.graphics.Bitmap): Uri? {
-        return try {
-            Timber.tag(LogTags.UI).d("saveBitmapToFile: Starting")
-            val timeStamp = SimpleDateFormat(IMAGE_DATE_FORMAT, Locale.getDefault()).format(Date())
-            val filename = "$IMAGE_FILENAME_PREFIX$timeStamp$IMAGE_FILE_EXTENSION"
-            Timber.tag(LogTags.UI).d("Filename: $filename")
-
-            val cacheDir = requireContext().cacheDir
-            Timber.tag(LogTags.UI).d("Cache dir: ${cacheDir.absolutePath}")
-
-            val file = File(cacheDir, filename)
-            Timber.tag(LogTags.UI).d("File path: ${file.absolutePath}")
-
-            file.outputStream().use { out ->
-                val success = bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, IMAGE_COMPRESS_QUALITY, out)
-                Timber.tag(LogTags.UI).d("Bitmap compress success: $success")
-            }
-
-            val uri = FileProvider.getUriForFile(
-                requireContext(),
-                "${requireContext().packageName}.fileprovider",
-                file
-            )
-            Timber.tag(LogTags.UI).d("✅ FileProvider URI: $uri")
-
-            if (file.exists()) {
-                Timber.tag(LogTags.UI).d("File size: ${file.length()} bytes")
-            } else {
-                Timber.tag(LogTags.UI).e("File does not exist after writing!")
-            }
-
-            uri
-        } catch (e: Exception) {
-            Timber.tag(LogTags.UI).e(e, "❌ saveBitmapToFile failed")
-            null
-        }
-    }
+    private fun saveBitmapToFile(bitmap: android.graphics.Bitmap): Uri? =
+        PendingImageStore.saveBitmap(requireContext(), bitmap, IMAGE_COMPRESS_QUALITY)
 
     private fun createItem() {
         val name = binding.itemName.text.toString().trim()

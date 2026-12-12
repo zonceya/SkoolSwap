@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import za.co.skoolswap.domain.model.forBuyerCatalog
+import za.co.skoolswap.domain.model.hasUsableBuyerImage
 
 @Singleton
 class ItemRepository @Inject constructor(
@@ -247,22 +249,25 @@ class ItemRepository @Inject constructor(
 
             safeInsertOrUpdateItem(updatedItem)
 
-            if (addImageUris.isNotEmpty()) {
-                val imageEntities = addImageUris.mapIndexed { index, uri ->
+            if (addImageUris.isNotEmpty() || removeImageIds.isNotEmpty()) {
+                val imageEntities = updatedImages.mapIndexed { index, image ->
                     ItemImageEntity(
                         itemId = itemId,
-                        url = uri.toString(),
-                        isCover = index == 0 && updatedItem.images.isEmpty(),
-                        position = updatedItem.images.size + index
+                        url = image.url,
+                        isCover = index == 0,
+                        position = index
                     )
                 }
                 itemImageDao.updateImagesForItem(itemId, imageEntities)
-                Timber.tag(LogTags.REPOSITORY).d("✅ ${imageEntities.size} new images saved to database")
+                Timber.tag(LogTags.REPOSITORY).d(
+                    "✅ Image table rewritten for $itemId: ${imageEntities.size} rows " +
+                            "(add=${addImageUris.size}, remove=${removeImageIds.size})"
+                )
             }
 
-            if (removeImageIds.isNotEmpty()) {
-                Timber.tag(LogTags.REPOSITORY).d("✅ ${removeImageIds.size} images marked for deletion")
-            }
+            Timber.tag(LogTags.REPOSITORY).d("✅ Item updated locally with ID: $itemId")
+            Result.success(updatedItem)
+
 
             Timber.tag(LogTags.REPOSITORY).d("✅ Item updated locally with ID: $itemId")
             Result.success(updatedItem)
@@ -642,7 +647,16 @@ class ItemRepository @Inject constructor(
     private fun mapViewShopItemToDomain(dto: ViewShopItemDto): Item {
         val variant = dto.variants?.firstOrNull()
 
-        val imageList = dto.images?.mapIndexed { index, url ->
+        val imageList = dto.imagesDetail?.mapIndexed { index, img ->
+            ItemImage(
+                id = img.id,
+                url = img.url,
+                filename = img.filename,
+                contentType = img.contentType,
+                createdAt = null,
+                isCover = index == 0
+            )
+        } ?: dto.images?.mapIndexed { index, url ->
             ItemImage(
                 id = 0,
                 url = url,
@@ -910,8 +924,14 @@ class ItemRepository @Inject constructor(
         return try {
             val cachedItems = itemDao.getActiveItems(limit)
             if (cachedItems.isNotEmpty()) {
-                Timber.tag(LogTags.REPOSITORY).d("Returning ${cachedItems.size} cached active items")
-                return Result.success(cachedItems.map { it.toDomain() })
+                val all = cachedItems.map { it.toDomain() }
+                Timber.tag(LogTags.REPOSITORY).d(
+                    "catalog(cache): total=${all.size}, usable=${all.count { it.hasUsableBuyerImage() }}, " +
+                            "statuses=${all.groupingBy { it.syncStatus }.eachCount()}"
+                )
+                val items = all.forBuyerCatalog()
+                Timber.tag(LogTags.REPOSITORY).d("Returning ${items.size} cached active items")
+                return Result.success(items)
             }
 
             val response = itemApiService.getItems(limit = limit)
@@ -920,8 +940,13 @@ class ItemRepository @Inject constructor(
                 return Result.failure(Exception("Server error: ${response.code()}"))
             }
 
-            val items = response.body()?.mapNotNull { it.toDomain() } ?: emptyList()
-            itemDao.insertItems(items.map { it.toEntity() })
+            val allItems = response.body()?.items?.map { it.toDomain() } ?: emptyList()
+            Timber.tag(LogTags.REPOSITORY).d(
+                "catalog(api): total=${allItems.size}, usable=${allItems.count { it.hasUsableBuyerImage() }}, " +
+                        "statuses=${allItems.groupingBy { it.syncStatus }.eachCount()}"
+            )
+            itemDao.insertItems(allItems.map { it.toEntity() })
+            val items = allItems.forBuyerCatalog()
             _currentItems.value = items
 
             Timber.tag(LogTags.REPOSITORY).i("Fetched ${items.size} active items from API")
@@ -977,8 +1002,9 @@ class ItemRepository @Inject constructor(
         return try {
             val cachedItems = itemDao.getItemsByShopId(shopId)
             if (cachedItems.isNotEmpty()) {
-                Timber.tag(LogTags.REPOSITORY).d("Returning ${cachedItems.size} cached items for shop $shopId")
-                return Result.success(cachedItems.map { it.toDomain() })
+                val items = cachedItems.map { it.toDomain() }.forBuyerCatalog()
+                Timber.tag(LogTags.REPOSITORY).d("Returning ${items.size} cached items for shop $shopId")
+                return Result.success(items)
             }
 
             val response = itemApiService.getShopItems(shopId)
@@ -999,9 +1025,9 @@ class ItemRepository @Inject constructor(
                 return Result.failure(Exception("Failed to load items"))
             }
 
-            val items = responseBody.items?.map { publicShopItemDto ->
+            val items = (responseBody.items?.map { publicShopItemDto ->
                 publicShopItemDto.toDomain(shopId)
-            } ?: emptyList()
+            } ?: emptyList()).forBuyerCatalog()
 
             try {
                 val entities = items.map { it.toEntity() }

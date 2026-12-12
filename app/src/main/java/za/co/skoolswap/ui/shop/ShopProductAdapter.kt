@@ -32,11 +32,8 @@ class ShopProductAdapter(
     }
 
     override fun onBindViewHolder(holder: ProductViewHolder, position: Int) {
-        // ✅ Use getItem() from ListAdapter
         holder.bind(getItem(position))
     }
-
-    // ✅ REMOVED: override fun getItemCount() - ListAdapter provides this
 
     class ProductDiffCallback : DiffUtil.ItemCallback<Item>() {
         override fun areItemsTheSame(oldItem: Item, newItem: Item): Boolean {
@@ -68,7 +65,7 @@ class ShopProductAdapter(
                     viewCountContainer.visibility = View.GONE
                 }
 
-                if (item.status == STATUS_SOLD || item.quantity <= 0) {
+                if (item.status?.toString()?.equals(STATUS_SOLD, ignoreCase = true) == true) {
                     Timber.tag(LogTags.UI).d("  ✅ Showing SOLD badge")
                     soldBadge.visibility = View.VISIBLE
                     productName.alpha = 0.5f
@@ -79,8 +76,8 @@ class ShopProductAdapter(
                     productPrice.alpha = 1f
                 }
 
-                val imageUrl = item.images.firstOrNull()?.url ?: ""
-                if (imageUrl.isNotEmpty()) {
+                val imageUrl = item.images.firstOrNull { it.url.startsWith("http", true) }?.url
+                if  (!imageUrl.isNullOrEmpty()) {
                     Glide.with(root.context)
                         .load(imageUrl)
                         .placeholder(R.drawable.ic_create_item_placeholder)
@@ -90,7 +87,8 @@ class ShopProductAdapter(
                 } else {
                     productImage.setImageResource(R.drawable.ic_create_item_placeholder)
                 }
-
+                val status = imageStatusMessage(item)
+                imageStatusBadge.visibility = if (status != null) View.VISIBLE else View.GONE
                 root.setOnClickListener { onItemClick(item.id) }
             }
         }

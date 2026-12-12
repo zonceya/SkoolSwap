@@ -9,29 +9,21 @@ import kotlinx.coroutines.flow.map
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
-
+import za.co.skoolswap.domain.model.forBuyerCatalog
 @Singleton
 class FavoriteRepository @Inject constructor(
     private val favoriteDao: FavoriteDao,
     private val itemRepository: ItemRepository
 ) : FavoriteRepositoryInterface {
 
+
     override fun getAllFavorites(userId: Int): Flow<List<Item>> {
         return favoriteDao.getFavoritesForUser(userId).map { favorites ->
-            Timber.d("Loading ${favorites.size} favorites from database for user $userId")
-
             favorites.mapNotNull { favorite ->
-                val result = itemRepository.getItem(favorite.itemId)
-                val item = result.getOrNull()
-
-                if (item != null) {
-                    Timber.d("Loaded favorite: ${item.name}, Images: ${item.images.size}")
-                }
-                item
-            }
+                itemRepository.getItem(favorite.itemId).getOrNull()
+            }.forBuyerCatalog()
         }
     }
-
     override suspend fun isFavorite(userId: Int, itemId: String): Boolean {
         return favoriteDao.isFavorite(userId, itemId)
     }
