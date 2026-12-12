@@ -1,14 +1,15 @@
 package za.co.skoolswap.ui.login
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
 import android.content.res.ColorStateList
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
@@ -40,11 +41,10 @@ class LoginFragment : Fragment() {
 
     private var isSigningIn = false
     private var isGoogleSignIn = false
-
+    private var imeLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
     companion object {
         private const val GOOGLE_SIGN_IN_TIMEOUT_MS = 15000L
         private const val EMAIL_SIGN_IN_TIMEOUT_MS = 10000L
-        private const val FADE_ANIMATION_DURATION_MS = 300L
         private const val NAVIGATION_DELAY_MS = 600L
     }
 
@@ -66,7 +66,14 @@ class LoginFragment : Fragment() {
         }
 
         setupUI()
+        setupImeHandling()
         observeViewModel()
+        isSigningIn = false
+        isGoogleSignIn = false
+        binding.signInButton.isEnabled = true
+        binding.loginButton.isEnabled = true
+        showLoadingOverlay(false)               // local overlay
+        binding.progressBar.visibility = View.GONE
     }
 
     private fun setupUI() {
@@ -150,10 +157,42 @@ class LoginFragment : Fragment() {
             }
         }
     }
+    private fun setupImeHandling() {
+        val scroll = binding.loginScroll
+        val basePadding = scroll.paddingBottom
+        val visibleFrame = Rect()
+        val location = IntArray(2)
+
+        // Pad the scroll view by however much of it the keyboard covers.
+        // Covers 0px when the window resizes; covers the full keyboard when edge-to-edge.
+        imeLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+            val b = _binding ?: return@OnGlobalLayoutListener
+            b.loginScroll.getWindowVisibleDisplayFrame(visibleFrame)
+            b.loginScroll.getLocationOnScreen(location)
+            val scrollBottom = location[1] + b.loginScroll.height
+            val covered = (scrollBottom - visibleFrame.bottom).coerceAtLeast(0)
+            val wanted = basePadding + covered
+
+            if (b.loginScroll.paddingBottom != wanted) {
+                b.loginScroll.updatePadding(bottom = wanted)
+                when {
+                    b.emailInput.hasFocus() -> scrollToView(b.emailLayout)
+                    b.passwordInput.hasFocus() -> scrollToView(b.passwordLayout)
+                }
+            }
+        }
+        scroll.viewTreeObserver.addOnGlobalLayoutListener(imeLayoutListener)
+
+        binding.emailInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) scrollToView(binding.emailLayout)
+        }
+        binding.passwordInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) scrollToView(binding.passwordLayout)
+        }
+    }
 
     private fun showLoadingOverlay(show: Boolean, message: String? = null) {
         if (_binding == null) return
-
         val overlay = binding.loadingOverlay
 
         message?.let {
@@ -164,20 +203,12 @@ class LoginFragment : Fragment() {
             overlay.bringToFront()
             overlay.visibility = View.VISIBLE
             overlay.alpha = 0f
-            overlay.animate()
-                .alpha(1f)
-                .setDuration(300)
-                .start()
+            // ✅ setListener(null) clears the stale listener
+            overlay.animate().setListener(null).alpha(1f).setDuration(300).start()
         } else {
-            overlay.animate()
-                .alpha(0f)
-                .setDuration(300)
-                .setListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        overlay.visibility = View.GONE
-                    }
-                })
-                .start()
+            // ✅ withEndAction instead of setListener
+            overlay.animate().setListener(null).alpha(0f).setDuration(300)
+                .withEndAction { overlay.visibility = View.GONE }.start()
         }
     }
 
@@ -199,7 +230,16 @@ class LoginFragment : Fragment() {
             Timber.tag(LogTags.UI).e(e, "Error setting box stroke color")
         }
     }
-
+    private fun scrollToView(target: View) {
+        val scroll = _binding?.loginScroll ?: return
+        scroll.postDelayed({
+            if (_binding == null) return@postDelayed
+            val rect = Rect()
+            target.getDrawingRect(rect)
+            scroll.offsetDescendantRectToMyCoords(target, rect)
+            scroll.smoothScrollTo(0, (rect.top - 96).coerceAtLeast(0))
+        }, 150)
+    }
     private fun observeViewModel() {
         viewModel.isLoading.observe(viewLifecycleOwner) { isLoading ->
             if (_binding == null) return@observe
@@ -272,8 +312,12 @@ class LoginFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        super.onDestroyView()
+        _binding?.loginScroll?.viewTreeObserver?.let { vto ->
+            if (vto.isAlive) imeLayoutListener?.let { vto.removeOnGlobalLayoutListener(it) }
+        }
+        imeLayoutListener = null
         showLoadingOverlay(false)
+        super.onDestroyView()
         _binding = null
     }
 }

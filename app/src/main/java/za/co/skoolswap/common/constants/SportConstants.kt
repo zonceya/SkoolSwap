@@ -1,57 +1,40 @@
 package za.co.skoolswap.common.constants
 
-
 import za.co.skoolswap.domain.model.GearItem
 import za.co.skoolswap.domain.model.SportItem
 import za.co.skoolswap.R
 
 object SportConstants {
 
-    // All available sports with their IDs and icons
+    // Each sport is defined ONCE. IDs are the server's sub_categories.id
+    // (main_category_id = 2, Sport). Do not invent IDs here.
+    private val RUGBY = SportItem(16, "Rugby", R.drawable.ic_rugby)
+    private val SOCCER = SportItem(17, "Soccer", R.drawable.ic_soccer)
+    private val CRICKET = SportItem(18, "Cricket", R.drawable.ic_cricket)
+    private val HOCKEY = SportItem(19, "Hockey", R.drawable.ic_hockey)
+    private val NETBALL = SportItem(20, "Netball", R.drawable.ic_netball)
+    private val BASKETBALL = SportItem(21, "Basketball", R.drawable.ic_basketball)
+    private val SWIMMING = SportItem(25, "Swimming", R.drawable.ic_swimming)
+    private val TENNIS = SportItem(26, "Tennis", R.drawable.ic_tennis)
+
+    // All available sports
     val ALL_SPORTS = listOf(
-        SportItem(6, "Rugby", R.drawable.ic_rugby),
-        SportItem(10, "BasketBall", R.drawable.ic_basketball),
-        SportItem(7, "Cricket", R.drawable.ic_cricket),
-        SportItem(8, "Netball", R.drawable.ic_netball),
-        SportItem(36, "Soccer", R.drawable.ic_soccer),
-        SportItem(35, "Swimming", R.drawable.ic_swimming),
-        SportItem(9, "Hockey", R.drawable.ic_hockey),
-        SportItem(37, "Tennis", R.drawable.ic_tennis)
+        RUGBY, BASKETBALL, CRICKET, NETBALL, SOCCER, SWIMMING, HOCKEY, TENNIS
     )
 
     // Featured Sports Set 1
-    val FEATURED_SET_1 = listOf(
-        SportItem(6, "Rugby", R.drawable.ic_rugby),
-        SportItem(10, "Basketball", R.drawable.ic_basketball),
-        SportItem(7, "Cricket", R.drawable.ic_cricket),
-        SportItem(8, "Netball", R.drawable.ic_netball)
-    )
+    val FEATURED_SET_1 = listOf(RUGBY, BASKETBALL, CRICKET, NETBALL)
 
-    // Featured Sports Set 2 (Alternate)
-    val FEATURED_SET_2 = listOf(
-        SportItem(37, "Soccer", R.drawable.ic_soccer),
-        SportItem(35, "Swimming", R.drawable.ic_swimming),
-        SportItem(36, "Tennis", R.drawable.ic_tennis),
-        SportItem(9, "Hockey", R.drawable.ic_hockey)
-    )
+    // Featured Sports Set 2 (alternate)
+    val FEATURED_SET_2 = listOf(SOCCER, SWIMMING, TENNIS, HOCKEY)
 
-    // More Sports Set 1 (Text chips)
-    val MORE_SET_1 = listOf(
-        SportItem(36, "Tennis", R.drawable.ic_soccer),
-        SportItem(35, "Swimming", R.drawable.ic_swimming),
-        SportItem(9, "Netball", R.drawable.ic_hockey),
-        SportItem(37, "Basketball", R.drawable.ic_tennis)
-    )
+    // More Sports Set 1 (chips) - the sports NOT featured in set 1
+    val MORE_SET_1 = listOf(SOCCER, SWIMMING, TENNIS, HOCKEY)
 
-    // More Sports Set 2 (Alternate text chips)
-    val MORE_SET_2 = listOf(
-        SportItem(6, "Rugby", R.drawable.ic_rugby),
-        SportItem(10, "Soccer", R.drawable.ic_basketball),
-        SportItem(7, "Cricket", R.drawable.ic_cricket),
-        SportItem(8, "Hockey", R.drawable.ic_netball)
-    )
+    // More Sports Set 2 (chips) - the sports NOT featured in set 2
+    val MORE_SET_2 = listOf(RUGBY, BASKETBALL, CRICKET, NETBALL)
 
-    // Gear items
+    // Gear items (not sub-categories; SportFragment sends SUB_CATEGORY_ID = -1 for these)
     val GEAR_ITEMS = listOf(
         GearItem(1, "Boots", "boots"),
         GearItem(2, "Jerseys", "jersey"),

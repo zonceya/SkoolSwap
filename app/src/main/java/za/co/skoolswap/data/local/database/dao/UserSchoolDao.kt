@@ -24,4 +24,8 @@ interface UserSchoolDao {
 
     @Query("DELETE FROM user_schools")
     suspend fun clearAll()
+    @Query("DELETE FROM user_schools WHERE id = :mappingId")
+    suspend fun deleteByMappingId(mappingId: String)
+    @Query("DELETE FROM user_schools WHERE userId = :userId")
+    suspend fun deleteByUserId(userId: Int)
 }

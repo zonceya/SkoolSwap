@@ -19,10 +19,8 @@ class CategorySectionAdapter(
     SectionDiffCallback()
 ) {
 
-    // ✅ Track expanded state outside the adapter data
     private val expandedState = mutableMapOf<String, Boolean>()
 
-    // ✅ Create ONE nested adapter instance and reuse it
     private val nestedAdapter = CategoryGridAdapter(
         onItemClick = onItemClick,
         onSoldToggle = onSoldToggle,
@@ -44,11 +42,9 @@ class CategorySectionAdapter(
         holder.bind(section, isExpanded, position == itemCount - 1)
     }
 
-    // ✅ Toggle expansion state
     fun toggleExpanded(categoryName: String) {
         val current = expandedState[categoryName] ?: false
         expandedState[categoryName] = !current
-        // ✅ Only notify that this item changed, not everything
         val position = currentList.indexOfFirst { it.categoryName == categoryName }
         if (position != -1) {
             notifyItemChanged(position)
@@ -73,21 +69,18 @@ class CategorySectionAdapter(
 
     class SectionViewHolder(
         private val binding: ItemCategorySectionBinding,
-        private val nestedAdapter: CategoryGridAdapter,  // ✅ Reuse adapter
+        private val nestedAdapter: CategoryGridAdapter,
         private val parentAdapter: CategorySectionAdapter
     ) : RecyclerView.ViewHolder(binding.root) {
 
         init {
-            // ✅ Setup RecyclerView ONCE in init
             binding.categoryGrid.apply {
                 layoutManager = GridLayoutManager(binding.root.context, 2)
                 adapter = nestedAdapter
                 setHasFixedSize(true)
-                // ✅ Keep the grid's scroll position when expanding
                 isNestedScrollingEnabled = false
             }
 
-            // ✅ Set up click listeners ONCE in init
             binding.headerContainer.setOnClickListener {
                 val position = adapterPosition
                 if (position != RecyclerView.NO_POSITION) {
@@ -116,17 +109,12 @@ class CategorySectionAdapter(
             }
             binding.arrowIcon.setImageResource(arrowRes)
 
-            // ✅ Determine which items to show
             val itemsToShow = if (isExpanded) {
                 section.items
             } else {
                 section.items.take(2)
             }
-
-            // ✅ Just update the nested adapter's data - no new adapter!
             nestedAdapter.submitList(itemsToShow)
-
-            // ✅ Show/hide divider for last section
             binding.divider.visibility = if (isLastSection) View.GONE else View.VISIBLE
         }
     }

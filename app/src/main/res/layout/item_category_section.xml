@@ -1,5 +1,6 @@
 <!-- res/layout/item_category_section.xml -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
@@ -48,8 +49,8 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_chevron_right"
-            android:tint="#666666"
-            android:layout_marginStart="4dp" />
+            android:layout_marginStart="4dp"
+            app:tint="#666666" />
     </LinearLayout>
 
     <!-- GRID -->
@@ -70,5 +71,16 @@
         android:layout_marginTop="12dp"
         android:layout_marginHorizontal="16dp"
         android:background="#EEEEEE" />
-
+    <TextView
+        android:id="@+id/imageStatusBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Image not uploaded"
+        android:textSize="11sp"
+        android:textColor="?attr/colorError"
+        android:background="@drawable/badge_rounded"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:layout_marginTop="4dp"
+        android:visibility="gone" />
 </LinearLayout>

@@ -103,11 +103,17 @@ data class ViewShopItemDto(
 
 
     @SerializedName("images")
-    val images: List<String>?,  // ← Change from List<ItemImageDto> to List<String>
-
-    // ✅ Add variants to get price/quantity
+    val images: List<String>?,
+    @SerializedName("images_detail")
+    val imagesDetail: List<ViewImageDetailDto>? = null,
     @SerializedName("variants")
-    val variants: List<ViewVariantDto>?,// Reuse your existing ItemImageDto
+    val variants: List<ViewVariantDto>?,
+)
+data class ViewImageDetailDto(
+    @SerializedName("id") val id: Long,
+    @SerializedName("url") val url: String,
+    @SerializedName("filename") val filename: String?,
+    @SerializedName("content_type") val contentType: String?
 )
 data class ViewVariantDto(
     @SerializedName("id") val id: String,

@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -237,7 +238,19 @@ class ShopFragment : Fragment() {
                 }
             }
         }
-
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                viewModel.imageStatusMessages.collect { msg ->
+                    com.google.android.material.snackbar.Snackbar
+                        .make(
+                            binding.root,
+                            msg,
+                            com.google.android.material.snackbar.Snackbar.LENGTH_LONG
+                        )
+                        .show()
+                }
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.error.collect { errorMsg ->
                 if (errorMsg != null && viewModel.allItems.value.isEmpty()) {

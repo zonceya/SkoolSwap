@@ -52,7 +52,7 @@ object AppConstants {
     const val EMPTY_STRING = ""
     const val DEFAULT_PAGE_SIZE = 20
     const val DEFAULT_PAGE_NUMBER = 1
-
+    const val IMAGES_FAILED = "IMAGES_FAILED"
     // ============ LOG TAGS ============
     object LogTags {
         const val AUTH = "AuthRepository"
@@ -71,6 +71,8 @@ object AppConstants {
         const val ACTIVE = "ACTIVE"
         const val UPLOADING = "UPLOADING"
         const val UPDATING = "UPDATING"
+
+        const val IMAGES_FAILED = "IMAGES UPLOAD FAILED"
         const val UPDATE_FAILED = "UPDATE_FAILED"
         const val SYNCED = "SYNCED"
         const val FAILED = "FAILED"

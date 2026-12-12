@@ -491,6 +491,30 @@ class ProductsViewModel @Inject constructor(
                         maxPrice = _appliedFilters.value.maxPrice
                     )
                 }
+                sectionType == "textbooks" -> {
+                    Timber.tag(LogTags.VIEW_MODEL).d("📚 Loading Textbooks with subCategoryId=$effectiveSubCategoryId")
+                    productsRepository.getEssentialsAll(
+                        page = PAGE_DEFAULT,
+                        category = "Textbooks",
+                        subCategoryId = effectiveSubCategoryId,
+                        perPage = PER_PAGE_DEFAULT,
+                        conditionId = _appliedFilters.value.condition,
+                        minPrice = _appliedFilters.value.minPrice,
+                        maxPrice = _appliedFilters.value.maxPrice
+                    )
+                }
+                sectionType == "stationery" -> {
+                    Timber.tag(LogTags.VIEW_MODEL).d("✏️ Loading Stationery with subCategoryId=$effectiveSubCategoryId")
+                    productsRepository.getEssentialsAll(
+                        page = PAGE_DEFAULT,
+                        category = "Stationery",
+                        subCategoryId = effectiveSubCategoryId,
+                        perPage = PER_PAGE_DEFAULT,
+                        conditionId = _appliedFilters.value.condition,
+                        minPrice = _appliedFilters.value.minPrice,
+                        maxPrice = _appliedFilters.value.maxPrice
+                    )
+                }
                 else -> {
                     Timber.tag(LogTags.VIEW_MODEL).d("✨ Loading Recommended")
                     productsRepository.getRecommendedAll(

@@ -8,11 +8,14 @@ import za.co.skoolswap.domain.model.Shop
 import za.co.skoolswap.domain.repository.ItemRepositoryInterface
 import za.co.skoolswap.domain.repository.ShopRepositoryInterface
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import za.co.skoolswap.common.constants.AppConstants
 import javax.inject.Inject
 
 @HiltViewModel
@@ -47,6 +50,11 @@ class ShopViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _imageStatusMessages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val imageStatusMessages: SharedFlow<String> = _imageStatusMessages
+
+    private var lastWarnedItemId: String? = null
+
     fun loadMyShop(showLoading: Boolean = true) {
         viewModelScope.launch {
             if (showLoading) _isLoading.value = true
@@ -54,7 +62,16 @@ class ShopViewModel @Inject constructor(
             if (showLoading) _isLoading.value = false
         }
     }
-
+    fun imageStatusMessage(item: Item): String? = when {
+        item.syncStatus == AppConstants.SyncStatus.UPLOADING ||
+                item.syncStatus == AppConstants.SyncStatus.UPDATING ->
+            "Uploading images…"
+        item.syncStatus == AppConstants.SyncStatus.IMAGES_FAILED ->
+            "Image not uploaded"
+        item.images.none { it.url.startsWith("http", ignoreCase = true) } ->
+            "Image not uploaded"
+        else -> null
+    }
     fun loadMyShopItems() {
         Timber.tag(LogTags.VIEW_MODEL).d("loadMyShopItems called")
         viewModelScope.launch {
@@ -64,6 +81,7 @@ class ShopViewModel @Inject constructor(
                 _allItems.value = items
                 extractCategoriesFromItems(items)
                 filterItemsByCategory()
+                emitImageStatusWarnings(items)
                 Timber.tag(LogTags.VIEW_MODEL).d("Loaded ${items.size} items")
                 _error.value = null
             }.onFailure { e ->
@@ -73,7 +91,17 @@ class ShopViewModel @Inject constructor(
             _isLoading.value = false
         }
     }
-
+    fun emitImageStatusWarnings(items: List<Item>) {
+        val broken = items.firstOrNull { imageStatusMessage(it) != null } ?: run {
+            lastWarnedItemId = null
+            return
+        }
+        if (broken.id == lastWarnedItemId) return
+        lastWarnedItemId = broken.id
+        viewModelScope.launch {
+            _imageStatusMessages.emit(imageStatusMessage(broken)!!)
+        }
+    }
     fun removeItemLocally(itemId: String) {
         val currentItems = _allItems.value
         val updatedItems = currentItems.filter { it.id != itemId }

@@ -21,9 +21,6 @@ class CategoryGridAdapter(
     private val isShopMode: Boolean = false
 ) : ListAdapter<Item, CategoryGridAdapter.GridViewHolder>(ItemDiffCallback()) {
 
-    // ✅ REMOVED: private var items: List<Item> = emptyList()
-    // ✅ REMOVED: fun submitList() override - use ListAdapter's built-in submitList()
-
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): GridViewHolder {
         val binding = ItemCategoryGridItemBinding.inflate(
             LayoutInflater.from(parent.context), parent, false
@@ -32,11 +29,8 @@ class CategoryGridAdapter(
     }
 
     override fun onBindViewHolder(holder: GridViewHolder, position: Int) {
-        // ✅ Use getItem() from ListAdapter, not local list
         holder.bind(getItem(position))
     }
-
-    // ✅ REMOVED: override fun getItemCount() - ListAdapter provides this
 
     class ItemDiffCallback : DiffUtil.ItemCallback<Item>() {
         override fun areItemsTheSame(oldItem: Item, newItem: Item): Boolean {
@@ -47,9 +41,8 @@ class CategoryGridAdapter(
             return oldItem == newItem
         }
 
-        // ✅ OPTIONAL: For better performance when items have same ID but changed content
         override fun getChangePayload(oldItem: Item, newItem: Item): Any? {
-            return null // or return a bundle of changed fields for partial updates
+            return null
         }
     }
 
@@ -67,15 +60,14 @@ class CategoryGridAdapter(
             binding.productPrice.text = "R${item.price}"
 
             if (item.viewCount > 0) {
-                Timber.tag(LogTags.UI).d("  ✅ Showing view count: ${item.viewCount}")
                 binding.viewCountContainer.visibility = View.VISIBLE
                 binding.viewCount.text = item.viewCount.formatViewCount()
             } else {
-                Timber.tag(LogTags.UI).d("  ❌ Hiding view count (value: ${item.viewCount})")
                 binding.viewCountContainer.visibility = View.GONE
             }
 
-            val isSold = item.status == "sold" || item.quantity <= 0
+            // ✅ SOLD = explicit status only (not quantity) — fixes "all items marked sold"
+            val isSold = item.status?.toString()?.equals("sold", ignoreCase = true) == true
 
             if (isShopMode) {
                 binding.soldBadge.visibility = View.VISIBLE
@@ -120,8 +112,8 @@ class CategoryGridAdapter(
                 }
             }
 
-            val imageUrl = item.images.firstOrNull()?.url ?: ""
-            if (imageUrl.isNotEmpty()) {
+            val imageUrl = item.images.firstOrNull { it.url.startsWith("http", true) }?.url
+            if (!imageUrl.isNullOrEmpty()) {
                 Glide.with(binding.root.context)
                     .load(imageUrl)
                     .placeholder(R.drawable.ic_create_item_placeholder)
@@ -131,6 +123,9 @@ class CategoryGridAdapter(
             } else {
                 binding.productImage.setImageResource(R.drawable.ic_create_item_placeholder)
             }
+
+            val status = imageStatusMessage(item)
+            binding.imageStatusBadge.visibility = if (status != null) View.VISIBLE else View.GONE
 
             binding.root.setOnClickListener {
                 Timber.tag(LogTags.UI).d("✅ Grid item clicked: ${item.name} (ID: ${item.id})")

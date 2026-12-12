@@ -8,5 +8,6 @@ data class SchoolMappingResponse(
     val school_type: String?,
     val mapping_id: String,          // user_schools UUID
     val mapped_at: String?,
-    val updated_at: String?
+    val updated_at: String?,
+    val logo_url: String? = null
 )

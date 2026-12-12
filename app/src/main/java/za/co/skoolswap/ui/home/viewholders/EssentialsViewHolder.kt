@@ -118,7 +118,7 @@ class EssentialsViewHolder(
                 item = section.sections.stationery.first(),
                 categoryType = "stationery",
                 displayName = "Stationery",
-                categoryId = 4,
+                categoryId = 5,
                 defaultImageUrl = null
             )
         } else {
@@ -139,7 +139,7 @@ class EssentialsViewHolder(
                 item = section.sections.accessories.first(),
                 categoryType = "accessories",
                 displayName = "Accessories",
-                categoryId = 5,
+                categoryId = 3,
                 defaultImageUrl = null
             )
         } else {

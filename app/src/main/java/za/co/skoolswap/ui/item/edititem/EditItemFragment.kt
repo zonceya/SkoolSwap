@@ -90,6 +90,9 @@ class EditItemFragment : Fragment() {
     private var pendingIsReplace: Boolean? = null
     private var isCameraLaunched = false
 
+    // ✅ Guard so _item re-emits don't wipe pending photos
+    private var hasPopulatedForm = false
+
     // Camera launcher
     private val simpleCameraLauncher = registerForActivityResult(
         ActivityResultContracts.TakePicturePreview()
@@ -215,7 +218,11 @@ class EditItemFragment : Fragment() {
                     item?.let {
                         Timber.tag(LogTags.UI).d("📦 Item received: ${item.name}")
                         originalItem = it
-                        populateItemData(it)
+                        // ✅ Only populate once — avoid wiping pending edits on re-emit
+                        if (!hasPopulatedForm) {
+                            hasPopulatedForm = true
+                            populateItemData(it)
+                        }
                         restoreSelectionTexts()
                         checkAndHideShimmers()
                     }
@@ -453,10 +460,6 @@ class EditItemFragment : Fragment() {
         }
     }
 
-    // ============================================================
-// STEP 2: Replace setupBrandPicker method
-// ============================================================
-
     private fun setupBrandPicker(brands: List<Brand>) {
         Timber.tag(LogTags.UI).d("Setting up brand picker with ${brands.size} items")
 
@@ -466,7 +469,6 @@ class EditItemFragment : Fragment() {
         }
         binding.brandInput.isEnabled = true
 
-        // ✅ Restore selected brand if exists
         selectedBrandId?.let { id ->
             brands.find { it.id == id }?.let {
                 binding.brandInput.setText(it.name)
@@ -475,7 +477,6 @@ class EditItemFragment : Fragment() {
         }
 
         binding.brandInput.setOnClickListener {
-            // ✅ Use SearchableOptionsPickerBottomSheet (with search!)
             SearchableOptionsPickerBottomSheet(
                 title = getString(R.string.edit_item_select_brand_title),
                 options = brands.map { it.name }
@@ -524,23 +525,16 @@ class EditItemFragment : Fragment() {
         }
     }
 
-    // ============================================================
-// STEP 3: Replace setupTownPicker method
-// ============================================================
-
     private fun setupTownPicker(towns: List<Town>) {
         Timber.tag(LogTags.UI).d("Setting up town picker with ${towns.size} towns")
 
-        // ✅ Always show town input
         binding.townInput.visibility = View.VISIBLE
         binding.townLabel.visibility = View.VISIBLE
 
-        // ✅ Restore selected town if exists
         selectedTownId?.let { id ->
             towns.find { it.id == id }?.let {
                 binding.townInput.setText(it.name)
                 Timber.tag(LogTags.UI).d("Restored town: ${it.name} (ID: ${it.id})")
-                // ✅ Unlock school if town is restored
                 if (selectedProvinceId != null) {
                     binding.schoolInput.isEnabled = true
                     binding.schoolInput.alpha = 1.0f
@@ -549,7 +543,6 @@ class EditItemFragment : Fragment() {
             }
         }
 
-        // ✅ Set initial state based on province selection
         when {
             selectedProvinceId == null -> {
                 binding.townInput.isEnabled = false
@@ -581,7 +574,6 @@ class EditItemFragment : Fragment() {
                 return@setOnClickListener
             }
 
-            // ✅ Use TownPickerBottomSheet (with search)
             TownPickerBottomSheet(
                 provinceId = selectedProvinceId!!
             ) { selectedTown ->
@@ -590,7 +582,6 @@ class EditItemFragment : Fragment() {
                 Timber.tag(LogTags.UI)
                     .d("✅ Selected town: ${selectedTown.name} (ID: ${selectedTown.id})")
 
-                // ✅ Clear school and unlock it
                 selectedSchoolId = null
                 binding.schoolInput.setText("")
                 binding.schoolInput.isEnabled = true
@@ -619,18 +610,12 @@ class EditItemFragment : Fragment() {
         }
     }
 
-    // ============================================================
-// STEP 4: Replace setupSchoolPicker method
-// ============================================================
-
     private fun setupSchoolPicker(schools: List<School>) {
         Timber.tag(LogTags.UI).d("Setting up school picker with ${schools.size} schools")
 
-        // ✅ Show school input always
         binding.schoolInput.visibility = View.VISIBLE
         binding.schoolLabel.visibility = View.VISIBLE
 
-        // ✅ Restore selected school if exists
         selectedSchoolId?.let { id ->
             schools.find { it.id == id }?.let {
                 binding.schoolInput.setText(it.name)
@@ -638,7 +623,6 @@ class EditItemFragment : Fragment() {
             }
         }
 
-        // ✅ Set initial state based on province and town selection
         when {
             selectedProvinceId == null -> {
                 binding.schoolInput.isEnabled = false
@@ -656,24 +640,20 @@ class EditItemFragment : Fragment() {
                 binding.schoolInput.isEnabled = true
                 binding.schoolInput.alpha = 1.0f
                 binding.schoolInput.hint = "Search schools..."
-                // ✅ If we have a school name already, keep it
             }
         }
 
         binding.schoolInput.setOnClickListener {
-            // ✅ Check if province is selected
             if (selectedProvinceId == null) {
                 Toast.makeText(requireContext(), "Please select a province first", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            // ✅ Check if town is selected
             if (selectedTownId == null) {
                 Toast.makeText(requireContext(), "Please select a town first", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            // ✅ Get town name with better error handling
             val townName = viewModel.towns.value.find { it.id == selectedTownId }?.name
             if (townName == null) {
                 Timber.tag(LogTags.UI).e("❌ Town not found in list for ID: $selectedTownId")
@@ -683,7 +663,6 @@ class EditItemFragment : Fragment() {
 
             Timber.tag(LogTags.UI).d("🔍 Searching schools in town: $townName (ID: $selectedTownId)")
 
-            // ✅ Use SchoolPickerBottomSheet (with search)
             SchoolPickerBottomSheet(
                 provinceId = selectedProvinceId!!,
                 townName = townName
@@ -699,7 +678,6 @@ class EditItemFragment : Fragment() {
     private fun renderImageGrid(images: List<EditImage>) {
         binding.imageGrid.removeAllViews()
 
-        // ✅ If no images, show empty state
         if (images.isEmpty() || images.all { it is EditImage.Empty }) {
             showEmptyImageState()
             return
@@ -721,10 +699,8 @@ class EditItemFragment : Fragment() {
                     loadingBar.visibility = View.GONE
                     itemImage.visibility = View.VISIBLE
 
-                    // ✅ Show dimmed if marked for deletion
                     itemImage.alpha = if (editImage.isMarkedForDeletion) 0.5f else 1.0f
 
-                    // ✅ LOAD IMAGE WITH GLIDE
                     if (editImage.url.isNotEmpty()) {
                         try {
                             Glide.with(requireContext())
@@ -742,7 +718,18 @@ class EditItemFragment : Fragment() {
                         itemImage.setImageResource(R.drawable.ic_create_item_placeholder)
                     }
 
-                    itemImage.setOnClickListener { showImageSourceOptions(index, isReplace = true) }
+                    // ✅ Tap → confirm → replace (no silent loss)
+                    itemImage.setOnClickListener {
+                        MaterialAlertDialogBuilder(requireContext())
+                            .setTitle("Replace this photo?")
+                            .setMessage("The current photo will be removed and replaced with a new one.")
+                            .setPositiveButton("Replace") { _, _ ->
+                                showImageSourceOptions(index, isReplace = true)
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+
                     deleteButton.setOnClickListener {
                         MaterialAlertDialogBuilder(requireContext())
                             .setTitle(getString(R.string.edit_item_remove_image_title))
@@ -766,7 +753,6 @@ class EditItemFragment : Fragment() {
                         loadingBar.visibility = View.GONE
                         itemImage.visibility = View.VISIBLE
 
-                        // ✅ LOAD NEW IMAGE FROM URI
                         try {
                             Glide.with(requireContext())
                                 .load(editImage.uri)
@@ -781,7 +767,18 @@ class EditItemFragment : Fragment() {
                         }
                     }
 
-                    itemImage.setOnClickListener { showImageSourceOptions(index, isReplace = true) }
+                    // ✅ Tap → confirm → replace (no silent loss)
+                    itemImage.setOnClickListener {
+                        MaterialAlertDialogBuilder(requireContext())
+                            .setTitle("Replace this photo?")
+                            .setMessage("The photo you selected will be replaced with a new one.")
+                            .setPositiveButton("Replace") { _, _ ->
+                                showImageSourceOptions(index, isReplace = true)
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+
                     deleteButton.setOnClickListener { viewModel.removeImage(index) }
                 }
 
@@ -792,7 +789,6 @@ class EditItemFragment : Fragment() {
                     itemImage.visibility = View.VISIBLE
                     loadingBar.visibility = View.GONE
 
-
                     addButton.setOnClickListener { showImageSourceOptions(index, isReplace = false) }
                     itemImage.setOnClickListener { showImageSourceOptions(index, isReplace = false) }
                 }
@@ -802,6 +798,7 @@ class EditItemFragment : Fragment() {
 
         updateImageCountText()
     }
+
     private fun showEmptyImageState() {
         binding.imageGrid.removeAllViews()
 
@@ -816,7 +813,7 @@ class EditItemFragment : Fragment() {
         addButton.visibility = View.VISIBLE
         deleteButton.visibility = View.GONE
         loadingBar.visibility = View.GONE
-             itemImage.setImageResource(R.drawable.ic_create_item_placeholder)
+        itemImage.setImageResource(R.drawable.ic_create_item_placeholder)
 
         addButton.setOnClickListener { showImageSourceOptions(0, isReplace = false) }
         itemImage.setOnClickListener { showImageSourceOptions(0, isReplace = false) }
@@ -824,13 +821,13 @@ class EditItemFragment : Fragment() {
         binding.imageGrid.addView(emptyView)
         Timber.tag(LogTags.UI).d("📸 Showing empty image state")
     }
+
     private fun updateImageCountText() {
         val images = viewModel.images.value
         val imageCount = images.count { it !is EditImage.Empty }
         binding.imagesCount.text = getString(R.string.edit_item_images_count, imageCount)
         Timber.tag(LogTags.UI).d("📸 Image count: $imageCount/3")
     }
-
 
     private fun showImageSourceOptions(position: Int, isReplace: Boolean) {
         pendingImagePosition = position
@@ -918,8 +915,6 @@ class EditItemFragment : Fragment() {
         }
     }
 
-
-
     private fun populateItemData(item: Item) {
         Timber.tag(LogTags.UI).d("=== POPULATING ITEM DATA ===")
         Timber.tag(LogTags.UI).d("Item: ${item.name}, Price: ${item.price}")
@@ -950,13 +945,11 @@ class EditItemFragment : Fragment() {
         selectedSchoolId = item.schoolId
         selectedGenderId = item.genderId
 
-        // ✅ Set selection in ViewModel
         selectedMainCategoryId?.let { viewModel.onMainCategorySelected(it) }
         selectedProvinceId?.let { viewModel.onProvinceSelected(it) }
 
         restoreSelectionTexts()
 
-        // ✅ SET EXISTING IMAGES - CRITICAL FIX
         val existingImages = if (item.images.isNotEmpty()) {
             Timber.tag(LogTags.UI).d("📸 Setting ${item.images.size} existing images")
             item.images.map { image ->
@@ -967,7 +960,6 @@ class EditItemFragment : Fragment() {
             emptyList()
         }
 
-        // ✅ This will trigger the image grid update
         viewModel.setExistingImages(existingImages)
     }
 
@@ -1098,7 +1090,6 @@ class EditItemFragment : Fragment() {
         val description = binding.description.text.toString()
         val price = binding.price.text.toString().toDoubleOrNull() ?: 0.0
 
-        // Get the actual selected names for better display
         val newCategoryName = viewModel.mainCategories.value.find { it.id == selectedMainCategoryId }?.name ?: "Unknown"
         val originalCategoryName = originalItem?.mainCategoryId?.let { id ->
             viewModel.mainCategories.value.find { it.id == id }?.name
@@ -1149,7 +1140,6 @@ class EditItemFragment : Fragment() {
             viewModel.genders.value.find { it.id == id }?.name
         } ?: "None"
 
-        // Build changes summary
         val changes = mutableListOf<String>()
 
         if (price != originalPrice) {
@@ -1433,6 +1423,7 @@ class EditItemFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        hasPopulatedForm = false
         _binding = null
     }
 }

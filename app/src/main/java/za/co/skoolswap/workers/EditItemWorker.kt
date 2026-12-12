@@ -33,7 +33,6 @@ class EditItemWorker(
     private val itemDao = entryPoint.itemDao()
     private val itemImageDao = entryPoint.itemImageDao()
     private val itemRepository = entryPoint.itemRepository()
-    private val imageUploadRepository = entryPoint.imageUploadRepository()
 
     override suspend fun doWork(): ListenableWorker.Result {
         val itemId = inputData.getString(KEY_ITEM_ID) ?: run {
@@ -61,56 +60,11 @@ class EditItemWorker(
                 return ListenableWorker.Result.failure()
             }
 
-            Timber.tag(LogTags.SERVICE).d("✅ Local item found:")
-            Timber.tag(LogTags.SERVICE).d("   Name: ${localItem.name}")
-            Timber.tag(LogTags.SERVICE).d("   mainCategoryId: ${localItem.mainCategoryId}")
-            Timber.tag(LogTags.SERVICE).d("   subCategoryId: ${localItem.subCategoryId}")
+            Timber.tag(LogTags.SERVICE).d("✅ Local item found: ${localItem.name}")
             Timber.tag(LogTags.SERVICE).d("   syncStatus: ${localItem.syncStatus}")
 
-            var uploadedUrls = emptyList<String>()
-            if (addImageUris.isNotEmpty()) {
-                Timber.tag(LogTags.SERVICE).d("📤 Step 2: Uploading ${addImageUris.size} images...")
-                try {
-                    uploadedUrls = imageUploadRepository.uploadImages(
-                        context = applicationContext,
-                        imageUris = addImageUris
-                    )
-                    Timber.tag(LogTags.SERVICE).d("✅ Uploaded ${uploadedUrls.size}/${addImageUris.size} images")
-                } catch (e: Exception) {
-                    Timber.tag(LogTags.SERVICE).e(e, "❌ Image upload failed")
-                }
-            } else {
-                Timber.tag(LogTags.SERVICE).d("📤 Step 2: No images to upload")
-            }
-
-            if (removeImageIds.isNotEmpty()) {
-                Timber.tag(LogTags.SERVICE).d("🗑️ Removing ${removeImageIds.size} images from server...")
-                removeImageIds.forEach { imageId ->
-                    try {
-                        val result = itemRepository.removeItemImage(itemId, imageId)
-                        if (result.isSuccess) {
-                            Timber.tag(LogTags.SERVICE).d("✅ Removed image ID: $imageId")
-                        } else {
-                            Timber.tag(LogTags.SERVICE).w("⚠️ Failed to remove image $imageId: ${result.exceptionOrNull()?.message}")
-                        }
-                    } catch (e: Exception) {
-                        Timber.tag(LogTags.SERVICE).e(e, "❌ Failed to remove image $imageId")
-                    }
-                }
-            }
-
-            if (uploadedUrls.isNotEmpty()) {
-                Timber.tag(LogTags.SERVICE).d("🔄 Attaching ${uploadedUrls.size} images to item...")
-                val attachResult = itemRepository.attachImagesToItem(itemId, uploadedUrls)
-                if (attachResult.isFailure) {
-                    Timber.tag(LogTags.SERVICE).w("⚠️ Failed to attach images: ${attachResult.exceptionOrNull()?.message}")
-                } else {
-                    Timber.tag(LogTags.SERVICE).d("✅ Images attached")
-                }
-            }
-
-            Timber.tag(LogTags.SERVICE).d("🔄 Step 3: Updating item on server...")
-
+            // ── Step 2: Update item fields on server FIRST
+            Timber.tag(LogTags.SERVICE).d("🔄 Step 2: Updating item fields on server...")
             val domainItem = localItem.toDomain()
 
             val updateResult = itemRepository.updateItemSimple(
@@ -138,36 +92,101 @@ class EditItemWorker(
                 Timber.tag(LogTags.SERVICE).e("❌ API update failed: $error")
                 updateItemStatus(itemId, AppConstants.SyncStatus.UPDATE_FAILED, error)
 
-                if (error.contains("network", ignoreCase = true) ||
-                    error.contains("timeout", ignoreCase = true) ||
-                    error.contains("502", ignoreCase = true)) {
-                    Timber.tag(LogTags.SERVICE).d("🔁 Retryable error")
-                    return ListenableWorker.Result.retry()
-                }
-                return ListenableWorker.Result.failure()
+                return if (error.contains("network", true) ||
+                    error.contains("timeout", true) ||
+                    error.contains("502", true))
+                    ListenableWorker.Result.retry()
+                else ListenableWorker.Result.failure()
             }
 
             val serverItem = updateResult.getOrNull()!!
-            Timber.tag(LogTags.SERVICE).d("✅ Item updated on server:")
-            Timber.tag(LogTags.SERVICE).d("   Server ID: ${serverItem.id}")
-            Timber.tag(LogTags.SERVICE).d("   Status: ${serverItem.status}")
+            Timber.tag(LogTags.SERVICE).d("✅ Item updated on server: ${serverItem.id}")
 
-            Timber.tag(LogTags.SERVICE).d("🔄 Step 4: Updating local item...")
-            val updatedEntity = localItem.copy(
-                syncStatus = AppConstants.SyncStatus.SYNCED,
-                syncError = null,
-                retryCount = 0,
+            // ── Step 3: Remove deleted images on server
+            removeImageIds.forEach { imageId ->
+                val r = itemRepository.removeItemImage(serverItem.id, imageId)
+                Timber.tag(LogTags.SERVICE).d(
+                    if (r.isSuccess) "✅ Removed image $imageId"
+                    else "⚠️ Failed to remove image $imageId: ${r.exceptionOrNull()?.message}"
+                )
+            }
+
+            // ── Step 4: Upload NEW images via multipart (NOT the stub uploadImages)
+            var imageUploadOk = true
+            var imageUploadError: String? = null
+
+            if (addImageUris.isNotEmpty()) {
+                Timber.tag(LogTags.SERVICE).d("📤 Uploading ${addImageUris.size} new images via multipart...")
+
+                val imageResult: kotlin.Result<List<za.co.skoolswap.domain.model.ItemImage>> =
+                    try {
+                        itemRepository.addItemImages(
+                            context = applicationContext,
+                            itemId = serverItem.id,
+                            imageUris = addImageUris
+                        )
+                    } catch (e: Exception) {
+                        Timber.tag(LogTags.SERVICE).e(e, "❌ Image upload exception")
+                        kotlin.Result.failure(e)
+                    }
+
+                val uploaded = imageResult.getOrNull()
+                imageUploadOk = imageResult.isSuccess && !uploaded.isNullOrEmpty()
+
+                if (imageUploadOk) {
+                    uploaded?.forEachIndexed { i, img ->
+                        Timber.tag(LogTags.SERVICE).d("   Image[$i]: ${img.url}")
+                    }
+                } else {
+                    imageUploadError = imageResult.exceptionOrNull()?.message
+                        ?: "Upload returned no images"
+                    Timber.tag(LogTags.SERVICE).e("❌ Image upload failed: $imageUploadError")
+                }
+            } else {
+                Timber.tag(LogTags.SERVICE).d("📤 No new images to upload")
+            }
+
+            // ── Step 5: Refresh full item + images from server into Room
+            if (imageUploadOk) {
+                try {
+                    itemRepository.getItemWithRefresh(serverItem.id)
+                    Timber.tag(LogTags.SERVICE).d("✅ Refreshed item + image list from server")
+                } catch (e: Exception) {
+                    Timber.tag(LogTags.SERVICE).w(e, "⚠️ getItemWithRefresh failed (non-fatal)")
+                }
+            }
+
+            // ── Step 6: Determine final status and update local row
+            val noImageChanges = addImageUris.isEmpty() && removeImageIds.isEmpty()
+            val finalSyncStatus = if (imageUploadOk || noImageChanges)
+                AppConstants.SyncStatus.SYNCED
+            else
+                AppConstants.SyncStatus.IMAGES_FAILED
+
+            // Re-read from Room: Step 5 saved the fresh server images/cover, and the
+            // row read at the start is stale. Copying it back would wipe them (grey images).
+            val freshFromRoom = itemDao.getItemById(serverItem.id) ?: localItem
+
+            val updatedEntity = freshFromRoom.copy(
+                syncStatus = finalSyncStatus,
+                syncError = imageUploadError,
+                retryCount = if (finalSyncStatus == AppConstants.SyncStatus.SYNCED)
+                    0 else localItem.retryCount + 1,
                 lastSyncAttempt = System.currentTimeMillis(),
                 updatedAt = serverItem.updatedAt,
                 price = serverItem.price,
                 quantity = serverItem.quantity,
-                status = serverItem.status as String
+                status = serverItem.status?.toString() ?: freshFromRoom.status
             )
             itemDao.insertItem(updatedEntity)
-            Timber.tag(LogTags.SERVICE).d("✅ Local item updated, syncStatus: ${AppConstants.SyncStatus.SYNCED}")
 
-            Timber.tag(LogTags.SERVICE).d("🏁 EditItemWorker.doWork() SUCCESS")
-            ListenableWorker.Result.success()
+            Timber.tag(LogTags.SERVICE).d("✅ Local item updated, syncStatus=$finalSyncStatus")
+
+            if (finalSyncStatus == AppConstants.SyncStatus.IMAGES_FAILED) {
+                ListenableWorker.Result.retry()
+            } else {
+                ListenableWorker.Result.success()
+            }
 
         } catch (e: Exception) {
             Timber.tag(LogTags.SERVICE).e(e, "❌ Worker failed with exception")
@@ -244,7 +263,7 @@ class EditItemWorker(
                 .setBackoffCriteria(
                     androidx.work.BackoffPolicy.EXPONENTIAL,
                     BACKOFF_DELAY_MINUTES,
-                    TimeUnit.SECONDS
+                    TimeUnit.MINUTES
                 )
                 .addTag(WORKER_TAG)
                 .build()

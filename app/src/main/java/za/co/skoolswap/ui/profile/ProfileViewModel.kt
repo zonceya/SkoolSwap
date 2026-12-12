@@ -244,7 +244,8 @@ class ProfileViewModel @Inject constructor(
                             provinceId = result.data.provinceId,
                             provinceName = result.data.provinceName,   // keep if the API gives it
                             locationId = null,
-                            schoolType = result.data.schoolType
+                            schoolType = result.data.schoolType,
+                            logoUrl = result.data.logoUrl
                         )
 
                         _selectedSchool.value = school
@@ -428,7 +429,8 @@ class ProfileViewModel @Inject constructor(
                             provinceId = result.data.provinceId,
                             provinceName = result.data.provinceName,   // keep if the API gives it
                             locationId = null,
-                            schoolType = result.data.schoolType
+                            schoolType = result.data.schoolType,
+                            logoUrl = result.data.logoUrl
                         )
 
                         _selectedSchool.value = school

@@ -58,11 +58,15 @@ class UserSchoolRepository @Inject constructor(
                     )
                     userSchoolDao.insert(userSchoolEntity)
 
+                    // Keep the logo/location saved from search if the server didn't send them
+                    val existing = schoolDao.getById(school.id)
                     val schoolEntity = SchoolEntity(
                         id = school.id,
                         name = school.name,
                         provinceId = school.province_id,
-                        schoolType = school.school_type
+                        schoolType = school.school_type,
+                        locationId = school.location_id ?: existing?.locationId,
+                        logoUrl = school.logo_url ?: existing?.logoUrl
                     )
                     schoolDao.insertAll(listOf(schoolEntity))
 
@@ -119,7 +123,8 @@ class UserSchoolRepository @Inject constructor(
                         locationId = schoolEntity?.locationId,
                         schoolType = schoolEntity?.schoolType,
                         mappedAt = cachedMapping.mappedAt,
-                        updatedAt = cachedMapping.updatedAt
+                        updatedAt = cachedMapping.updatedAt,
+                        logoUrl = schoolEntity?.logoUrl
                     )
 
                     Timber.tag(LogTags.REPOSITORY).d(
@@ -153,6 +158,10 @@ class UserSchoolRepository @Inject constructor(
                 val school = body.school
                 val userId = appPreferences.getUserId()
 
+                // Read the saved school BEFORE overwriting it, so we keep its logo/location
+                val existing = schoolDao.getById(school.id)
+                val logoUrl = school.logo_url ?: existing?.logoUrl
+
                 if (userId != null) {
                     val entity = UserSchoolEntity(
                         id = school.mapping_id,
@@ -168,7 +177,9 @@ class UserSchoolRepository @Inject constructor(
                         id = school.id,
                         name = school.name,
                         provinceId = school.province_id,
-                        schoolType = school.school_type
+                        schoolType = school.school_type,
+                        locationId = school.location_id ?: existing?.locationId,
+                        logoUrl = logoUrl
                     )
                     schoolDao.insertAll(listOf(schoolEntity))
                 }
@@ -183,7 +194,8 @@ class UserSchoolRepository @Inject constructor(
                         locationId = school.location_id,
                         schoolType = school.school_type,
                         mappedAt = school.mapped_at,
-                        updatedAt = school.updated_at
+                        updatedAt = school.updated_at,
+                        logoUrl = logoUrl
                     )
                 )
                 Timber.tag(LogTags.REPOSITORY).d(
@@ -259,15 +271,27 @@ class UserSchoolRepository @Inject constructor(
                         locationId = school.location_id,
                         schoolType = school.school_type,
                         mappedAt = school.mapped_at,
-                        updatedAt = school.updated_at
+                        updatedAt = school.updated_at,
+                        logoUrl = school.logo_url ?: schoolDao.getById(school.id)?.logoUrl
                     )
 
                     appPreferences.setSchoolMapped(true)
                     appPreferences.setSchoolInfo(school.id, school.name)
                     appPreferences.setSchoolMappingId(school.mapping_id)
 
+                    // Keep Room in sync with the server-issued mapping id
                     val userId = appPreferences.getUserId()
                     if (userId != null) {
+                        userSchoolDao.insert(
+                            UserSchoolEntity(
+                                id = school.mapping_id,
+                                userId = userId,
+                                schoolId = school.id,
+                                schoolName = school.name,
+                                mappedAt = school.mapped_at,
+                                updatedAt = school.updated_at
+                            )
+                        )
                         syncSchoolToUserEntity(userId, school.id, school.name)
                     }
 
@@ -275,6 +299,33 @@ class UserSchoolRepository @Inject constructor(
                 } else {
                     Timber.tag(LogTags.REPOSITORY).e("❌ Update failed: ${body?.message}")
                     Result.Error(Exception(body?.message ?: "Failed to update school"))
+                }
+            } else if (response.code() == 404) {
+                // Stale local mappingId — row no longer exists server-side. Re-create it.
+                Timber.tag(LogTags.REPOSITORY).w(
+                    "⚠️ Stale mappingId=$mappingId (404). Falling back to assignSchool($schoolId)"
+                )
+                appPreferences.clearSchoolMappingId()
+                userSchoolDao.deleteByMappingId(mappingId)
+
+                when (val assign = assignSchool(schoolId)) {
+                    is Result.Success -> {
+                        when (val fresh = getCurrentSchoolMapping()) {
+                            is Result.Success -> {
+                                val mapping = fresh.data
+                                    ?: return Result.Error(
+                                        Exception("Re-assign succeeded but no mapping was cached")
+                                    )
+                                Result.Success(mapping)
+                            }
+                            is Result.Error -> Result.Error(
+                                Exception("Re-assign succeeded but reload failed: ${fresh.exception.message}")
+                            )
+                        }
+                    }
+                    is Result.Error -> Result.Error(
+                        Exception("Update failed (404) and re-assign failed: ${assign.exception.message}")
+                    )
                 }
             } else {
                 Timber.tag(LogTags.REPOSITORY).e("❌ HTTP error: ${response.code()}")

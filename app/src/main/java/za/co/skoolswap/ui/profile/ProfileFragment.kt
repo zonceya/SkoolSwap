@@ -368,7 +368,12 @@ class ProfileFragment : Fragment() {
                     schoolAdapter.submitList(schools)
                     binding.schoolResultsRecyclerView.visibility = View.VISIBLE
                     binding.noResultsText.visibility = View.GONE
-                } else {
+                    binding.root.post {
+                        binding.schoolSearchLayout.requestRectangleOnScreen(
+                            android.graphics.Rect(0, 0, binding.schoolSearchLayout.width, binding.schoolSearchLayout.height + 400),
+                            false
+                        )
+                } }else {
                     binding.schoolResultsRecyclerView.visibility = View.GONE
                     if (viewModel.isSearchActive.value) {
                         binding.noResultsText.visibility = View.VISIBLE
