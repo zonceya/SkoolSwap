@@ -1,5 +1,6 @@
 package za.co.skoolswap.ui.uniform
 
+import androidx.annotation.DrawableRes
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -46,19 +47,18 @@ class UniformViewModel @Inject constructor(
 
                     val typeGroup = filterConfig.filterGroups.find { it.id == "type" }
 
-                    // Only show Uniform categories (IDs 1-15)
-                    val allowedCategoryIds = (1..15).toSet()
-
                     val categories = typeGroup?.options
-                        ?.filter { option -> option.id in allowedCategoryIds }
+                        ?.filter { option -> option.id in UNIFORM_CATEGORIES.keys }
                         ?.map { option ->
                             UniformCategory(
                                 id = option.id,
                                 name = option.name,
                                 categoryId = uniformMainCategoryId,
-                                imageResId = getImageResId(option.name)
+                                imageResId = getImageResId(option.id, option.name)
                             )
-                        } ?: getFallbackCategories()
+                        }
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: getFallbackCategories()
 
                     _categories.value = categories
                 }
@@ -73,44 +73,64 @@ class UniformViewModel @Inject constructor(
         }
     }
 
-    private fun getFallbackCategories(): List<UniformCategory> {
-        return listOf(
-            UniformCategory(1, "Blazer", 1, R.drawable.ic_uniform_blazer),
-            UniformCategory(2, "Jersey", 1, R.drawable.ic_uniform_jersey),
-            UniformCategory(3, "Shirt", 1, R.drawable.ic_uniform_shirt),
-            UniformCategory(4, "Golf Shirt", 1, R.drawable.ic_uniform_shirt),
-            UniformCategory(5, "Skirt", 1, R.drawable.ic_uniform_skirt),
-            UniformCategory(6, "Dress", 1, R.drawable.ic_uniform_skirt),
-            UniformCategory(7, "Trousers", 1, R.drawable.ic_uniform_pants),
-            UniformCategory(8, "Shorts", 1, R.drawable.ic_uniform_pants),
-            UniformCategory(9, "Tracksuit", 1, R.drawable.ic_uniform_tracksuit),
-            UniformCategory(10, "PE Kit", 1, R.drawable.ic_uniform_tracksuit),
-            UniformCategory(11, "Sports Uniform", 1, R.drawable.ic_uniform_tracksuit),
-            UniformCategory(12, "Tie", 1, R.drawable.ic_uniform_tie),
-            UniformCategory(13, "Socks", 1, R.drawable.ic_uniform_socks),
-            UniformCategory(14, "Hat", 1, R.drawable.ic_uniform_hat),
-            UniformCategory(15, "Jacket", 1, R.drawable.ic_uniform_blazer)
-        )
+    private fun getFallbackCategories(): List<UniformCategory> =
+        UNIFORM_CATEGORIES.map { (id, entry) ->
+            UniformCategory(id, entry.name, uniformMainCategoryId, entry.imageResId)
+        }
+
+    /**
+     * Looks up the image by category ID first (reliable), then falls back to
+     * matching the name in case the backend sends a new/renamed category.
+     */
+    @DrawableRes
+    private fun getImageResId(categoryId: Int, categoryName: String): Int =
+        UNIFORM_CATEGORIES[categoryId]?.imageResId ?: getImageResIdByName(categoryName)
+
+    @DrawableRes
+    private fun getImageResIdByName(categoryName: String): Int {
+        val name = categoryName.trim().lowercase()
+        // Order matters: more specific names are checked before generic ones
+        // (e.g. "golf shirt" before "shirt", "sports uniform" before anything else).
+        return when {
+            "golf" in name -> R.drawable.ic_uniform_golf_shirt
+            "sports" in name -> R.drawable.ic_sport_uniform
+            "pe kit" in name || name == "pe" -> R.drawable.ic_pe_kit
+            "tracksuit" in name -> R.drawable.ic_uniform_tracksuit
+            "blazer" in name -> R.drawable.ic_uniform_blazer
+            "jacket" in name -> R.drawable.ic_jacket
+            "jersey" in name -> R.drawable.ic_uniform_jersey
+            "shirt" in name -> R.drawable.ic_uniform_shirt
+            "skirt" in name -> R.drawable.ic_uniform_skirt
+            "dress" in name -> R.drawable.ic_dress
+            "trouser" in name || "pants" in name -> R.drawable.ic_uniform_pants
+            "short" in name -> R.drawable.ic_uniform_shorts
+            "tie" in name -> R.drawable.ic_uniform_tie
+            "sock" in name -> R.drawable.ic_uniform_socks
+            "hat" in name || "cap" in name -> R.drawable.ic_uniform_hat
+            else -> R.drawable.ic_logo_round
+        }
     }
 
-    private fun getImageResId(categoryName: String): Int {
-        return when {
-            categoryName.contains("Blazer", ignoreCase = true) ||
-                    categoryName.contains("Jacket", ignoreCase = true) -> R.drawable.ic_uniform_blazer
-            categoryName.contains("Jersey", ignoreCase = true) -> R.drawable.ic_uniform_jersey
-            categoryName.contains("Shirt", ignoreCase = true) ||
-                    categoryName.contains("Golf", ignoreCase = true) -> R.drawable.ic_uniform_shirt
-            categoryName.contains("Skirt", ignoreCase = true) ||
-                    categoryName.contains("Dress", ignoreCase = true) -> R.drawable.ic_uniform_skirt
-            categoryName.contains("Trouser", ignoreCase = true) ||
-                    categoryName.contains("Short", ignoreCase = true) -> R.drawable.ic_uniform_pants
-            categoryName.contains("Tracksuit", ignoreCase = true) ||
-                    categoryName.contains("PE Kit", ignoreCase = true) ||
-                    categoryName.contains("Sports Uniform", ignoreCase = true) -> R.drawable.ic_uniform_tracksuit
-            categoryName.contains("Tie", ignoreCase = true) -> R.drawable.ic_uniform_tie
-            categoryName.contains("Sock", ignoreCase = true) -> R.drawable.ic_uniform_socks
-            categoryName.contains("Hat", ignoreCase = true) -> R.drawable.ic_uniform_hat
-            else -> R.drawable.ic_uniform_placeholder
-        }
+    private data class CategoryEntry(val name: String, @DrawableRes val imageResId: Int)
+
+    companion object {
+        /** Single source of truth: one category ID -> one name -> one image. */
+        private val UNIFORM_CATEGORIES: Map<Int, CategoryEntry> = linkedMapOf(
+            1 to CategoryEntry("Blazer", R.drawable.ic_uniform_blazer),
+            2 to CategoryEntry("Jersey", R.drawable.ic_uniform_jersey),
+            3 to CategoryEntry("Shirt", R.drawable.ic_uniform_shirt),
+            4 to CategoryEntry("Golf Shirt", R.drawable.ic_uniform_golf_shirt),
+            5 to CategoryEntry("Skirt", R.drawable.ic_uniform_skirt),
+            6 to CategoryEntry("Dress", R.drawable.ic_dress),
+            7 to CategoryEntry("Trousers", R.drawable.ic_uniform_pants),
+            8 to CategoryEntry("Shorts", R.drawable.ic_uniform_shorts),
+            9 to CategoryEntry("Tracksuit", R.drawable.ic_uniform_tracksuit),
+            10 to CategoryEntry("PE Kit", R.drawable.ic_pe_kit),
+            11 to CategoryEntry("Sports Uniform", R.drawable.ic_sport_uniform),
+            12 to CategoryEntry("Tie", R.drawable.ic_uniform_tie),
+            13 to CategoryEntry("Socks", R.drawable.ic_uniform_socks),
+            14 to CategoryEntry("Hat", R.drawable.ic_uniform_hat),
+            15 to CategoryEntry("Jacket", R.drawable.ic_jacket)
+        )
     }
 }
