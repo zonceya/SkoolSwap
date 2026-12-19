@@ -15,8 +15,8 @@ android {
         applicationId = "za.co.skoolswap"
         minSdk = 25
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.0.7"
+        versionCode = 8
+        versionName = "1.0.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -56,7 +56,7 @@ android {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"https://api-staging.skoolswap.co.za\""
+                "\"https://api.skoolswap.co.za\""
             )
         }
     }
