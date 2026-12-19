@@ -63,6 +63,9 @@ android {
     kapt {
         correctErrorTypes = true
     }
+    installation {
+        enableBaselineProfile = false
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -119,13 +122,12 @@ dependencies {
     // Firebase
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
-    implementation(libs.firebase.ui.auth)
     implementation(libs.firebase.crashlytics)
     // Authentication
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
-
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
     // Image Loading
     implementation(libs.glide)
     implementation(libs.androidx.viewpager2)
@@ -142,21 +144,14 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.androidx.swiperefreshlayout)
-    implementation(libs.androidx.compose.remote.creation.core)
     implementation(libs.androidx.hilt.work)
-     implementation(libs.play.services.maps3d)
     kapt(libs.androidx.hilt.compiler)
     kapt(libs.room.compiler)
-    implementation(libs.kotlinx.datetime)
-    implementation(libs.play.services.cast.framework)
 
     // Dependency Injection
     implementation(libs.hilt.android)
     kapt(libs.hilt.compiler)
     implementation(libs.hilt.navigation.fragment)
-    implementation(libs.androidx.hilt.work)
-    kapt(libs.hilt.compiler)
-
 
     // Work Manager
     implementation(libs.work.runtime)
