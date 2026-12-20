@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import za.co.skoolswap.utils.PendingImageStore
+import za.co.skoolswap.utils.TermsConsent
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -194,6 +195,12 @@ class CreateItemFragment : Fragment() {
         // ✅ Set initial lock states
         lockTown("Select province first")
         lockSchool("Select town first")
+
+        // Safety net if this screen is opened without the + button
+        TermsConsent.ensureAccepted(
+            requireContext(),
+            onDeclined = { findNavController().popBackStack() }
+        )
     }
 
     private fun setupStrings() {

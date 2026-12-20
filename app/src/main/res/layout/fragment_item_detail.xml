@@ -426,6 +426,20 @@
 
                 </LinearLayout>
 
+                <!-- Report listing -->
+                <TextView
+                    android:id="@+id/reportListing"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:gravity="center_vertical"
+                    android:text="Report this listing"
+                    android:textSize="14sp"
+                    android:textColor="@android:color/holo_red_dark"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"/>
+
                 <!-- ========================= -->
                 <!-- SIMILAR ITEMS -->
                 <!-- ========================= -->
@@ -467,8 +481,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:orientation="horizontal">
-
-                        <!-- Repeat this block 3 times for fake cards -->
                         <View
                             android:layout_width="120dp"
                             android:layout_height="160dp"
@@ -480,7 +492,6 @@
                             android:layout_height="160dp"
                             android:layout_marginEnd="8dp"
                             android:background="@color/shimmer_background"/>
-                        <!-- In fragment_item_detail.xml, add this after similarShimmer -->
                         <TextView
                             android:id="@+id/similarEmptyState"
                             android:layout_width="match_parent"

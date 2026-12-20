@@ -34,6 +34,8 @@ class HelpFragment : Fragment() {
     lateinit var helpRepository: HelpRepositoryInterface
 
     companion object {
+        const val ARG_SUBJECT = "help_subject"
+        const val ARG_DESCRIPTION = "help_description"
         private const val MAX_DESCRIPTION_LENGTH = 400
         private const val SUCCESS_DELAY_MS = 1500L // Delay before navigating back
     }
@@ -52,6 +54,7 @@ class HelpFragment : Fragment() {
 
         setupCharacterCounter()
         setupSendButton()
+        if (savedInstanceState == null) prefillFromArguments()
         loadUser()
         checkApiStatus()
     }
@@ -79,8 +82,18 @@ class HelpFragment : Fragment() {
         })
     }
 
+    /** Filled in when the user arrives from "Report this listing". */
+    private fun prefillFromArguments() {
+        arguments?.getString(ARG_SUBJECT)?.let { binding.etSubject.setText(it) }
+        arguments?.getString(ARG_DESCRIPTION)?.let {
+            binding.etDescription.setText(it)
+            binding.etDescription.setSelection(binding.etDescription.text?.length ?: 0)
+            binding.etDescription.requestFocus()
+        }
+    }
+
     private fun loadUser() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.user.collect { user ->
                 if (user != null) {
                     binding.etName.setText(user.name ?: "")
@@ -92,7 +105,7 @@ class HelpFragment : Fragment() {
     }
 
     private fun checkApiStatus() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val result = helpRepository.getHelpStatus()
                 result.onSuccess { status ->
@@ -143,7 +156,7 @@ class HelpFragment : Fragment() {
         // Show loading state
         setLoadingState(true)
 
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val result = helpRepository.sendSupportRequest(subject, description)
 

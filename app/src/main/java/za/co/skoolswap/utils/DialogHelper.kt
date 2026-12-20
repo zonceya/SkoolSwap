@@ -1,11 +1,13 @@
 package za.co.skoolswap.utils
 
 import android.content.Context
+import android.text.method.LinkMovementMethod
 import android.view.LayoutInflater
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.text.HtmlCompat
 import za.co.skoolswap.R
 import com.google.android.material.button.MaterialButton
 
@@ -15,6 +17,7 @@ sealed class DialogAction {
     object DeleteShop : DialogAction()
     object DeleteItem : DialogAction()
     object MissingContactNumber : DialogAction()
+    object AcceptTerms : DialogAction()
     data class UpdateShop(val currentName: String, val newName: String) : DialogAction()
     data class UpdateItem(val itemName: String, val changes: String) : DialogAction()
     data class SaveChanges(val changesSummary: String) : DialogAction()
@@ -53,7 +56,7 @@ object DialogHelper {
             is DialogAction.DeleteAccount -> {
                 logoImage.visibility = android.view.View.VISIBLE
                 titleView.text = "DELETE ACCOUNT"
-                messageView.text = "Are you sure you want to delete your account? This action cannot be undone."
+                messageView.text = "This is permanent and can't be undone.\n\nYour profile, phone number, shop, listings and photos will be deleted."
                 confirmButton.text = "Delete"
             }
             is DialogAction.MissingContactNumber -> {
@@ -61,6 +64,23 @@ object DialogHelper {
                 titleView.text = "MISSING CONTACT NUMBER"
                 messageView.text = "We have noticed you don't have a contact number under your profile.\n\nBuyers won't be able to reach you without a contact number.\n\nWould you like to add your contact number now?"
                 confirmButton.text = "Add Number"
+                cancelButton.text = "Not Now"
+            }
+            is DialogAction.AcceptTerms -> {
+                logoImage.visibility = android.view.View.VISIBLE
+                titleView.text = "BEFORE YOU POST"
+                messageView.text = HtmlCompat.fromHtml(
+                    "Please agree to our " +
+                            "<a href=\"https://skoolswap.co.za/terms\">Terms</a>, " +
+                            "<a href=\"https://skoolswap.co.za/guidelines\">Guidelines</a> and " +
+                            "<a href=\"https://skoolswap.co.za/privacy.html\">Privacy Policy</a>.<br><br>" +
+                            "Interested buyers will see your phone number. " +
+                            "Offensive, illegal or misleading listings will be removed.",
+                    HtmlCompat.FROM_HTML_MODE_LEGACY
+                )
+                messageView.movementMethod = LinkMovementMethod.getInstance()
+                messageView.setLinkTextColor(ContextCompat.getColor(context, R.color.red))
+                confirmButton.text = "I Agree"
                 cancelButton.text = "Not Now"
             }
             is DialogAction.DeleteShop -> {
@@ -145,7 +165,7 @@ object DialogHelper {
 
         val dialog = AlertDialog.Builder(context)
             .setView(dialogView)
-            .setCancelable(true)
+            .setCancelable(action !is DialogAction.AcceptTerms) // Terms need a clear answer
             .create()
 
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)

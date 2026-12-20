@@ -82,6 +82,10 @@ class ProfileFragment : Fragment() {
             completeProfile()
         }
 
+        // Every signed-in user can delete their account, with or without a school
+        binding.deleteWarningTitle.visibility = View.VISIBLE
+        binding.deleteWarningText.visibility = View.VISIBLE
+        binding.deleteButton.visibility = View.VISIBLE
         binding.deleteButton.setOnClickListener {
             showDeleteConfirmationDialog()
         }
@@ -373,7 +377,7 @@ class ProfileFragment : Fragment() {
                             android.graphics.Rect(0, 0, binding.schoolSearchLayout.width, binding.schoolSearchLayout.height + 400),
                             false
                         )
-                } }else {
+                    } }else {
                     binding.schoolResultsRecyclerView.visibility = View.GONE
                     if (viewModel.isSearchActive.value) {
                         binding.noResultsText.visibility = View.VISIBLE
@@ -442,20 +446,6 @@ class ProfileFragment : Fragment() {
                 if (success) {
                     Snackbar.make(binding.root, getString(R.string.profile_update_success), Snackbar.LENGTH_SHORT).show()
                     viewModel.clearSuccess()
-                }
-            }
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewModel.hasExistingSchool.collectLatest { hasExisting ->
-                if (hasExisting) {
-                    binding.deleteWarningTitle.visibility = View.VISIBLE
-                    binding.deleteWarningText.visibility = View.VISIBLE
-                    binding.deleteButton.visibility = View.VISIBLE
-                } else {
-                    binding.deleteWarningTitle.visibility = View.GONE
-                    binding.deleteWarningText.visibility = View.GONE
-                    binding.deleteButton.visibility = View.GONE
                 }
             }
         }
@@ -610,17 +600,17 @@ class ProfileFragment : Fragment() {
         DialogHelper.showConfirmationDialog(
             context = requireContext(),
             action = DialogAction.DeleteAccount,
-            onConfirm = {
-                deleteProfile()
-            }
+            onConfirm = { deleteProfile() }
         )
     }
 
     private fun deleteProfile() {
         viewLifecycleOwner.lifecycleScope.launch {
+            binding.deleteButton.isEnabled = false
             binding.profileProgressLayout.visibility = View.VISIBLE
             val result = authRepository.deleteProfile()
             binding.profileProgressLayout.visibility = View.GONE
+            binding.deleteButton.isEnabled = true
 
             if (result.isSuccess) {
                 Toast.makeText(
@@ -628,7 +618,8 @@ class ProfileFragment : Fragment() {
                     getString(R.string.profile_delete_success),
                     Toast.LENGTH_LONG
                 ).show()
-                findNavController().navigate(R.id.loginFragment)
+                // Clears the old screens, so Back cannot return to this profile
+                findNavController().navigate(R.id.action_global_logout)
             } else {
                 val errorMsg = result.exceptionOrNull()?.message ?: ""
                 Toast.makeText(

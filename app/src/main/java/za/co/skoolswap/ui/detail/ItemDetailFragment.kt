@@ -23,10 +23,12 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import androidx.fragment.app.DialogFragment
+import androidx.navigation.navOptions
 import com.bumptech.glide.Glide
 import za.co.skoolswap.domain.model.Item
 import za.co.skoolswap.utils.extensions.formatViewCount
 import za.co.skoolswap.utils.ColorUtils
+import za.co.skoolswap.ui.help.HelpFragment
 import za.co.skoolswap.workers.WorkerManager
 import jakarta.inject.Inject
 import za.co.skoolswap.domain.model.hasUsableBuyerImage
@@ -150,6 +152,11 @@ class ItemDetailFragment : Fragment() {
             Timber.tag(LogTags.UI).d("Buy button clicked")
             onBuyClick()
         }
+
+        binding.reportListing.setOnClickListener {
+            Timber.tag(LogTags.UI).d("Report listing clicked")
+            openReport()
+        }
     }
 
     private fun toggleShippingSection() {
@@ -175,7 +182,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 1. MAIN ITEM STATE
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.itemState.collect { state ->
                 Timber.tag(LogTags.UI).d("ItemState received: $state")
                 when (state) {
@@ -214,7 +221,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 2. SIMILAR ITEMS SHIMMER - Single source of truth
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.similarItemsShimmer.collect { isShimmering ->
                 val items = viewModel.similarItems.value
                 val isLoading = viewModel.itemState.value is ItemDetailState.Loading
@@ -254,7 +261,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 3. SIMILAR ITEMS - Only update when shimmer is done
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.similarItems.collect { items ->
                 val isShimmering = viewModel.similarItemsShimmer.value
                 val isLoading = viewModel.itemState.value is ItemDetailState.Loading
@@ -292,7 +299,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 4. SIZE
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.sizeName.collect { sizeName ->
                 if (!sizeName.isNullOrEmpty()) {
                     val displaySize = sizeName.replace("Adult", "UK")
@@ -307,7 +314,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 5. SCHOOL NAME
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.schoolName.collect { schoolName ->
                 if (!schoolName.isNullOrEmpty()) {
                     binding.productSchool.text = schoolName
@@ -321,7 +328,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 6. SCHOOL LOGO
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.schoolLogoUrl.collect { logoUrl ->
                 if (!logoUrl.isNullOrEmpty()) {
                     Glide.with(this@ItemDetailFragment)
@@ -340,7 +347,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 7. COLOR
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.colorName.collect { colorName ->
                 if (!colorName.isNullOrEmpty()) {
                     binding.productColor.text = "Color: $colorName"
@@ -356,7 +363,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 8. CONDITION
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.conditionName.collect { conditionName ->
                 if (!conditionName.isNullOrEmpty()) {
                     binding.productCondition.text = "Condition: $conditionName"
@@ -370,7 +377,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 9. BRAND
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.brandName.collect { brandName ->
                 if (!brandName.isNullOrEmpty()) {
                     binding.productBrand.text = "Brand: $brandName"
@@ -384,7 +391,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 10. IMAGE URLS
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.imageUrls.collect { urls ->
                 currentImageUrls = urls
             }
@@ -393,7 +400,7 @@ class ItemDetailFragment : Fragment() {
         // ================================================================
         // 11. FAVORITE STATUS
         // ================================================================
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             viewModel.isFavorite.collect { isFavorite ->
                 updateFavoriteButtonIcon(isFavorite)
             }
@@ -484,6 +491,26 @@ class ItemDetailFragment : Fragment() {
             }
             startActivity(android.content.Intent.createChooser(shareIntent, "Share via"))
         }
+    }
+
+    private fun openReport() {
+        val item = (viewModel.itemState.value as? ItemDetailState.Success)?.item ?: return
+
+        findNavController().navigate(
+            R.id.nav_help,
+            bundleOf(
+                HelpFragment.ARG_SUBJECT to "Report listing: ${item.name.take(60)}",
+                HelpFragment.ARG_DESCRIPTION to "Item ID: ${item.id}\n\nWhat is wrong with this listing?\n"
+            ),
+            navOptions {
+                anim {
+                    enter = android.R.anim.fade_in
+                    exit = android.R.anim.fade_out
+                    popEnter = android.R.anim.fade_in
+                    popExit = android.R.anim.fade_out
+                }
+            }
+        )
     }
 
     private fun onBuyClick() {

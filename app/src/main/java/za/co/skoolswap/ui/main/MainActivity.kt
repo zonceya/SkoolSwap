@@ -43,6 +43,7 @@ import za.co.skoolswap.ui.home.HomeViewModel
 import za.co.skoolswap.ui.products.ProductsFragment
 import za.co.skoolswap.utils.DialogAction
 import za.co.skoolswap.utils.DialogHelper
+import za.co.skoolswap.utils.TermsConsent
 import za.co.skoolswap.workers.WorkerManager
 import jakarta.inject.Inject
 import timber.log.Timber
@@ -264,26 +265,31 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun openCreateItem(fab: View) {
+        fab.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                withTimeoutOrNull(3000) { authRepository.refreshUserProfile() }
+                val hasContactNumber = viewModel.hasContactNumber()
+                if (hasContactNumber) {
+                    navController.navigate(R.id.createItemFragment)
+                } else {
+                    showMissingContactDialog()
+                }
+            } catch (e: Exception) {
+                Timber.tag(LogTags.UI).e(e, "FAB click flow failed")
+                Snackbar.make(binding.root, "Something went wrong, please try again", Snackbar.LENGTH_SHORT).show()
+            } finally {
+                fab.isEnabled = true
+            }
+        }
+    }
+
     private fun setupNavigationListener() {
         val navView: NavigationView = binding.navView
         binding.appBarMain.fab.setOnClickListener { fab ->
-            fab.isEnabled = false
-            lifecycleScope.launch {
-                try {
-                    withTimeoutOrNull(3000) { authRepository.refreshUserProfile() }
-                    val hasContactNumber = viewModel.hasContactNumber()
-                    if (hasContactNumber) {
-                        navController.navigate(R.id.createItemFragment)
-                    } else {
-                        showMissingContactDialog()
-                    }
-                } catch (e: Exception) {
-                    Timber.tag(LogTags.UI).e(e, "FAB click flow failed")
-                    Snackbar.make(binding.root, "Something went wrong, please try again", Snackbar.LENGTH_SHORT).show()
-                } finally {
-                    fab.isEnabled = true
-                }
-            }
+            // Terms first, then the phone number check, then the create screen
+            TermsConsent.ensureAccepted(this, onAccepted = { openCreateItem(fab) })
         }
 
         navView.setNavigationItemSelectedListener { menuItem ->
@@ -326,7 +332,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.schoolOnboardingProvinceFragment,
                 R.id.schoolOnboardingSchoolFragment -> {
                     setHeaderOverlay(false)
-                        }
+                }
                 R.id.viewPagerFragment,
                 R.id.introFragment,
                 R.id.itemDetailFragment -> {
@@ -459,7 +465,7 @@ class MainActivity : AppCompatActivity() {
 
             } catch (e: Exception) {
                 Timber.tag(LogTags.UI).e(e, "Logout failed")
-                 Snackbar.make(binding.root, "Logout failed. Please try again.", Snackbar.LENGTH_LONG).show()
+                Snackbar.make(binding.root, "Logout failed. Please try again.", Snackbar.LENGTH_LONG).show()
             }
         }
     }
